@@ -10,7 +10,8 @@ a discussion, so it can be fixed before it's known.
 Use GitHub's private reporting: on the repository's **Security** tab, choose **Report
 a vulnerability**. Only you and the maintainer see what you write. Say what's wrong,
 how to make it happen, and what someone could do with it. A test in the VM showing
-it, or the steps to show it there, helps most.
+it, or the steps to show it there, helps most. If you can't use GitHub's reporting,
+email [aximos2026@gmail.com](mailto:aximos2026@gmail.com) instead.
 
 You'll hear back within a week, and once it's fixed, a release says so, with your name
 if you'd like.

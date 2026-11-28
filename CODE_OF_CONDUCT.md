@@ -10,8 +10,8 @@ welcome, and neither is publishing anyone's private details.
 
 ## If something's wrong
 
-Tell the maintainer privately, through GitHub, at
-[connordavishunter-sys](https://github.com/connordavishunter-sys), rather than in
-public. Reports are kept private, and the maintainer decides what's done, as the
-Covenant's enforcement guidelines describe: from a word with whoever it was, to a
-ban from the project.
+Tell the maintainer privately, by email, at
+[aximos2026@gmail.com](mailto:aximos2026@gmail.com), rather than in public. Reports
+are kept private, and the maintainer decides what's done, as the Covenant's
+enforcement guidelines describe: from a word with whoever it was, to a ban from the
+project.
