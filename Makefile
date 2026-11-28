@@ -65,7 +65,7 @@ WM := $(BUILD)/bin/wm
 APP_PATHS := $(APPS:%=$(BUILD)/apps/%)
 TOOL_PATHS := $(GUI_TOOLS:%=$(BUILD)/bin/%) $(LIBEXEC_TOOLS:%=$(BUILD)/libexec/%)
 
-.PHONY: all install iso packages publish publish-iso test clean help
+.PHONY: all install install-files run iso packages publish publish-iso test clean help
 .SECONDEXPANSION:
 
 all: $(WM) $(APP_PATHS) $(TOOL_PATHS) $(CODEC_PATHS)
@@ -119,7 +119,12 @@ $(WM): $(wildcard user/wm/*.c user/wm/*.h) $(SERVER_HEADERS) $(SERVER_CODE) $(LI
 
 # Where each part goes, under PREFIX: wm and the tools in bin, the libraries in lib,
 # the apps and what only the desktop runs in lib/aximos, and the rest in share/aximos.
-install: all
+install: install-files
+	install -Dm644 system/pam.d/aximos-lock $(DESTDIR)/etc/pam.d/aximos-lock
+	install -Dm644 system/aximos-recovery.sh $(DESTDIR)/etc/profile.d/aximos-recovery.sh
+
+# What goes under PREFIX, which make run puts in build/run.
+install-files: all
 	install -Dm755 -t $(DESTDIR)$(PREFIX)/bin $(WM) $(GUI_TOOLS:%=$(BUILD)/bin/%)
 	install -Dm755 -t $(DESTDIR)$(PREFIX)/lib $(LIBAXIMOS) $(LIBGUI) $(LIBAUDIO)
 	install -Dm755 -t $(DESTDIR)$(PREFIX)/lib/aximos/codecs $(CODEC_PATHS)
@@ -135,8 +140,15 @@ install: all
 	install -Dm644 system/org.aximos.update.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.aximos.update.policy
 	install -Dm644 system/aximos.desktop $(DESTDIR)$(PREFIX)/share/wayland-sessions/aximos.desktop
 	install -Dm644 system/logind.conf $(DESTDIR)$(PREFIX)/lib/systemd/logind.conf.d/aximos.conf
-	install -Dm644 system/pam.d/aximos-lock $(DESTDIR)/etc/pam.d/aximos-lock
-	install -Dm644 system/aximos-recovery.sh $(DESTDIR)/etc/profile.d/aximos-recovery.sh
+
+# wm in a window on the desktop you're on, with the terminal open, to try a change in
+# seconds: built for build/run, kept apart from the rest of build/, as the paths it
+# looks for its files at are built in, and installed there. RUN_APP is what it opens.
+RUN := $(abspath $(BUILD))/run
+RUN_APP ?= $(RUN)/lib/aximos/apps/term
+run:
+	$(MAKE) BUILD=$(BUILD)/run-build PREFIX=$(RUN) DESTDIR= install-files
+	WM_NESTED=1 LD_LIBRARY_PATH=$(RUN)/lib $(RUN)/bin/wm $(RUN_APP)
 
 # The pacman packages, built in a clean chroot of Arch's own core and extra, from a
 # tarball of the tree as it is, into a repository the ISO installs them from. Arch's
@@ -240,6 +252,7 @@ clean:
 help:
 	@echo "make            builds wm, libgui and the apps into build/"
 	@echo "make install    installs them under DESTDIR and PREFIX, $(PREFIX)"
+	@echo "make run        runs wm in a window on your desktop, to try a change"
 	@echo "make packages   makes the pacman packages, in a clean Arch chroot"
 	@echo "make iso        makes build/aximos.iso, a live Arch with the desktop"
 	@echo "make publish-iso SF_USER=...  puts the ISO on SourceForge, and its checksum on GitHub"

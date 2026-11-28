@@ -6,6 +6,19 @@
 
 # AximOS on Arch
 
+<p align="center">
+  <a href="https://sourceforge.net/projects/aximos/files/"><b>Download the live ISO</b></a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="https://github.com/connordavishunter-sys/AximOS-arch/issues?q=is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a> ·
+  <a href="https://github.com/connordavishunter-sys/AximOS-arch/discussions">Discussions</a>
+</p>
+
+<p align="center"><img src="docs/screenshot.png" alt="AximOS's desktop, with Files open, renaming a folder"></p>
+
+**AximOS is alpha.** It boots, installs and updates, and it's used every day, but it's
+only been on a few computers, so expect rough edges. The live ISO boots straight into
+the desktop, and installs from there, beside another system or in its place.
+
 AximOS's desktop on Arch Linux: **wm**, AximOS's window manager, as a Wayland compositor
 on wlroots, with XWayland, so ordinary Linux apps open in its windows beside AximOS's
 own. It keeps everything that made it AximOS's: its frames, taskbar, tray, start menu,
@@ -127,7 +140,7 @@ key, the packages are built unsigned, which the ISO takes.
 Or by hand:
 
 ```bash
-sudo pacman -S --needed base-devel wlroots0.20 wayland-protocols libinput libxkbcommon pixman libpulse pam stb mpg123 lame flac libvorbis opus faad2 faac
+sudo pacman -S --needed base-devel wlroots0.20 scenefx wayland wayland-protocols libinput libxkbcommon pixman libdrm libpulse pam stb mpg123 lame flac libvorbis libogg opus faad2 faac libxcrypt ttf-dejavu
 ```
 
 ```bash
@@ -141,7 +154,8 @@ chroot of Arch's own repositories, which needs devtools. `make iso` makes
 tests in `tests/`.
 
 wm runs in a window on another Wayland desktop as well as on the screen itself:
-`WM_NESTED=1 wm foot` starts it with foot in it, and `WLR_BACKENDS=headless` runs it
+`make run` builds it and starts it that way, from `build/`, with the terminal open in
+it. `WM_NESTED=1 wm foot` starts it with foot in it, and `WLR_BACKENDS=headless` runs it
 with no screen at all. `kill -USR1` saves what it's showing to
 `$XDG_RUNTIME_DIR/wm-screen.png`.
 
@@ -155,8 +169,10 @@ of simulated radios with.
 
 ## Contributing
 
-CONTRIBUTING.md says how to send a change: fork, test in the VM, and open a pull
-request. Bugs go in Issues, and questions and ideas in Discussions.
+CONTRIBUTING.md says how to send a change: fork, try it with `make run`, test it in
+the VM, and open a pull request. docs/hacking.md is a map of the code, for a first
+change. Bugs go in Issues, and questions and ideas in Discussions; security holes go
+privately, as SECURITY.md says. Everyone's expected to follow CODE_OF_CONDUCT.md.
 
 ## License
 

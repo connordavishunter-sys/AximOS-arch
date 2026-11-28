@@ -1,7 +1,8 @@
 # Working on AximOS-arch
 
 AximOS's desktop (wm, libgui and its apps) on Arch. README.md covers how it fits
-together; docs/scene.md covers the GPU compositing. This file is how we work on it.
+together, docs/hacking.md where things are in the code, and docs/scene.md the GPU
+compositing. This file is how we work on it.
 
 ## The loop for every change
 
@@ -39,6 +40,9 @@ Then write `build/host-scenefx/pc/scenefx-0.5.pc` with `prefix` set to
 `build/host-scenefx/usr` (absolute), `Cflags: -I${includedir}/scenefx-0.5`,
 `Libs: -L${libdir} -lscenefx-0.5`, and build with
 `PKG_CONFIG_PATH=$PWD/build/host-scenefx/pc make -j20`.
+
+`make run` runs wm in a window on the desktop you're on, from `build/run`, to try a
+change in seconds; the VM's for what needs the whole system.
 
 `./build.sh` installs what's missing and builds everything in one go (`iso`, the
 default, `packages` or `all`). Without the signing key, packages build unsigned.
@@ -78,19 +82,11 @@ default, `packages` or `all`). Without the signing key, packages build unsigned.
 - Keep personal details out of commits, issues and anything sent outside; the repo is
   public.
 
-## What's been done lately (r16–r24)
+## What to work on
 
-Corners and icon fringes, build.sh, GPU animations (window copies sharing textures),
-fullscreen windows (Super+F), USB drives in Files over udisks2, the closing-window flash
-fix, terminal line reflow on resize, the terminal on libgui's tabs, find bar and menus,
-and icons in every right-click menu and menu bar.
-
-## Ideas for next
-
-1. Video in the Player: FFmpeg decoding, frames straight to the GPU.
-2. A PDF viewer on Poppler: scrolling, zoom, find.
-3. Typed expressions in the Calculator, with brackets, powers and a scientific mode.
-4. Terminal: split panes, Ctrl+= / Ctrl+- text size, Ctrl+click links.
-5. Taskbar: a calendar flyout from the clock, and notification history.
-6. Variable refresh rate for fullscreen games and video.
-7. Screens beyond the first (README's "still to come").
+The GitHub issues are the list: `gh issue list`, with `good first issue` for small,
+self-contained ones, and the labels `wm`, `apps`, `libgui` and `install & boot` for
+where each is. docs/hacking.md maps the code: where in `wm.c`, `server.c` and libgui
+to look, and how an app's put together. Check an idea isn't there already before
+building it; the clock's calendar and the bell panel's notification history are, for
+example.

@@ -1,0 +1,33 @@
+# Builds wm, libgui and the apps on Arch, for each pull request and each push to
+# main, so a change that doesn't build is caught before it's looked at. The tests
+# boot the ISO in QEMU, which takes the packages and the ISO built first; that's for
+# running by hand, as CONTRIBUTING.md says.
+name: Build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install what it builds with
+        # The PKGBUILD's own list, which make packages builds with, in a clean chroot.
+        run: |
+          pacman -Syu --noconfirm --needed base-devel python
+          source packaging/PKGBUILD
+          pacman -S --noconfirm --needed "${makedepends[@]}"
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      - name: Check the scripts
+        run: |
+          bash -n system/aximos-install system/aximos-update build.sh
+          python -m py_compile tests/*.py tools/icons.py
+
