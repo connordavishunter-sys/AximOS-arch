@@ -44,6 +44,11 @@ for any code pairing asks to be checked or typed, and PipeWire plays through
 headphones and speakers once they're connected. USB sticks, cards and discs show down
 Files' side as they're plugged in, udisks2's: clicking one mounts it, without a
 password, and Eject unmounts it and powers it off, so it can be taken out.
+Ctrl+Print Screen records the screen: the recorder asks for the format (MP4, WebM or
+MKV), quality, resolution, frame rate, whether to record the microphone and the
+computer's sound, and whether to count down first, then wm records, with ffmpeg, with
+a red dot and the time in the top right, which the video leaves out. Ctrl+Print Screen
+again saves it in ~/Videos.
 
 Still to come: screens beyond the first.
 

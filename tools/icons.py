@@ -386,6 +386,10 @@ def draw(name):
     elif name == 'player':
         i.circle(16, 16, 14, fill=ORANGE)
         note(i, WHITE, 16, 8)
+    elif name == 'recorder':  # recording the screen: a red dot in a ring
+        i.rect(1, 1, 31, 31, (44, 50, 62), 7)
+        i.circle(16, 16, 11, outline=(200, 205, 215), width=2.5)
+        i.circle(16, 16, 6.5, fill=(229, 72, 77))
     elif name == 'run':
         window(i, BLUE)
         i.poly([(12, 13), (21, 18), (12, 23)], MOUNTAIN)
@@ -424,6 +428,10 @@ def draw(name):
 for name in ('bluetooth', 'bluetooth-off', 'drive') + ('add', 'close', 'copy', 'cut', 'delete', 'find', 'fullscreen', 'gear', 'info', 'keyboard', 'link', 'maximize', 'minimize', 'new-file', 'new-folder', 'open', 'position', 'refresh', 'rename', 'restore', 'select-all', 'undo', 'actual-size', 'goto', 'line-numbers', 'progress', 'redo', 'replace', 'save', 'save-as', 'wrap', 'zoom-in', 'zoom-out', 'logo'):  # new ones, at 1x too
     if not os.path.exists(os.path.join(ICONS, name + '.png')):
         draw(name).image.resize((16, 16), Image.LANCZOS).save(os.path.join(ICONS, name + '.png'))
+
+for name in ('recorder',):  # new apps' icons, at 1x too
+    if not os.path.exists(os.path.join(ICONS, 'apps', name + '.png')):
+        draw(name).image.resize((16, 16), Image.LANCZOS).save(os.path.join(ICONS, 'apps', name + '.png'))
 
 # The logo big, for the log-in screen, About and the installer: 48 square, and 96 for 2x.
 big = draw('logo').image

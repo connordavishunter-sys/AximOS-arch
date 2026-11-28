@@ -40,6 +40,7 @@ void wm_notify(struct window *from, const char *title, const char *body, const c
 void wm_settings_changed(void); // an app saved them
 void wm_unlock(void);           // the log-in or lock screen says someone's in
 void wm_login_gone(void);       // and it's stopped
+void wm_record(const struct gui_recording *r); // the recorder wm started says to start recording
 // What's on the clipboard now, text, or a picture width by height, which wm keeps.
 void wm_clipboard_changed(char *data, size_t length, int width, int height);
 
@@ -66,6 +67,8 @@ void server_broadcast(const struct gui_message *m);
 // Starts the log-in or lock screen, as a program with a connection of its own, so
 // its windows are known from any other's. Returns false if it couldn't.
 bool server_start_login(const char *path, const char *option);
+// The recorder, likewise, with what it prints to out, if that's not -1; true if it's open already.
+bool server_start_recorder(const char *path, int out);
 
 // Puts what wm has on the clipboard: text, or a picture width by height, 0x00RRGGBB.
 void server_set_clipboard(const char *data, size_t length, int width, int height);
@@ -84,6 +87,7 @@ void server_part_free(struct scene_part *p);
 struct gui_canvas *server_part_place(struct scene_part *p, int x, int y, int width, int height);
 void server_part_show(struct scene_part *p, bool shown);
 void server_part_raise(struct scene_part *p); // over the rest of its layer
+void server_part_unrecorded(struct scene_part *p); // left out of recordings of the screen
 // Glass: a blur behind it, alpha of it, 0 for none, with corners of radius; and how
 // solid all of it is.
 void server_part_look(struct scene_part *p, int radius, float blur, float opacity);
@@ -130,6 +134,10 @@ void server_night(int strength);
 
 // The screen as it's shown, into a canvas its size, at its scale.
 bool server_read_screen(struct gui_canvas *into);
+// The screen's own pixels across and down, and how many times a second it's shown.
+void server_screen_pixels(int *width, int *height);
+int server_refresh_rate(void);
+void server_want_frame(void); // a frame, even if nothing's changed, as recording starts
 
 // Gives the file wm's dragging from the desktop to the app whose window the cursor's
 // over, as that app would have it from another's drag, or false if there's none.

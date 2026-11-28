@@ -552,7 +552,7 @@ static void global(void *data, struct wl_registry *registry, uint32_t name, cons
     else if (!strcmp(interface, wl_data_device_manager_interface.name))
         wl.data_manager = BIND(data_manager, wl_data_device_manager_interface, 3);
     else if (!strcmp(interface, aximos_shell_v1_interface.name)) {
-        wl.shell = BIND(shell, aximos_shell_v1_interface, 1);
+        wl.shell = BIND(shell, aximos_shell_v1_interface, 2);
         aximos_shell_v1_add_listener(wl.shell, &shell_listener, NULL);
     }
 #undef BIND
@@ -929,6 +929,14 @@ bool gui_unlock(void) {
     if (!wl.shell)
         return false;
     aximos_shell_v1_unlock(wl.shell);
+    return wl_display_roundtrip(wl.display) >= 0;
+}
+
+bool gui_record(const struct gui_recording *r) {
+    if (!wl.shell || wl_proxy_get_version((struct wl_proxy *)wl.shell) < 2)
+        return false;
+    aximos_shell_v1_record(wl.shell, r->format, r->quality, r->height, r->fps, r->microphone, r->system_sound,
+                           r->countdown);
     return wl_display_roundtrip(wl.display) >= 0;
 }
 

@@ -2,6 +2,7 @@
 #include "bluetooth.h"
 #include "network.h"
 #include "polkit.h"
+#include "record.h"
 #include "server.h"
 #include <arpa/inet.h>
 #include <audio.h>
@@ -263,6 +264,7 @@ static enum snap snap; // where the window being dragged would go, if let go now
 // with a connection of its own, says someone's logged in. While it's locked only
 // that screen's window is shown, and it gets all the input.
 #define LOGIN_PATH GUI_LIBEXEC "/login"
+#define RECORDER_PATH GUI_LIBEXEC "/recorder"
 static bool login_mode, locked, logged_in; // login_mode is the greeter's, until someone logs in
 static bool login_running; // the log-in or lock screen
 static int64_t login_due = -1, login_started; // when to start it again, if it stops
@@ -4518,6 +4520,7 @@ struct piece {
 
 static struct piece pieces[PIECES], desktop_piece, cursor_piece;
 static bool cursor_changed;
+static void lay_recording(void); // what says it's recording, over everything
 static struct rect desktop_damage[MAX_DAMAGE];
 static int desktop_damage_count;
 
@@ -4848,6 +4851,7 @@ static void lay_over(void) {
         cursor_piece.at = (struct rect){0}; // so it's drawn again, in its new shape
     cursor_changed = false;
     lay_piece(&cursor_piece, LAYER_CURSOR, !no_cursor, cursor_rect(), draw_cursor_piece, 0);
+    lay_recording();
 }
 
 // What changed, drawn in the parts it overlaps. The fading copies are drawn already.
@@ -5535,6 +5539,200 @@ static void screenshot(bool window) {
     shot = gui_part(&screen, r.x, r.y, r.width, r.height);
 
     save_shot(&shot);
+}
+
+// Recording the screen. Ctrl+Print Screen opens the recorder, whose Start has wm
+// count down from 5, if it was asked to, then record, with a red dot and how long
+// it's been going in the top right, over everything, which the recording leaves out,
+// as it does the countdown. Ctrl+Print Screen again stops it, and once ffmpeg's
+// finished the file, in ~/Videos, a notice says so.
+#define COUNTDOWN_S 5
+#define REC_HEIGHT 28
+#define COUNTDOWN_SIZE 120
+#define REC_RED 0xE5484D
+
+static enum { REC_IDLE, REC_COUNTING, REC_RECORDING, REC_SAVING } rec_state;
+static struct gui_recording rec_asked;
+static char rec_format[8], rec_path[GUI_PATH_MAX];
+static int64_t rec_since;  // counting down, or recording, from
+static int rec_shown = -1; // the seconds shown
+static struct piece rec_piece, countdown_piece;
+
+static int rec_seconds(void) {
+    return (int)((now_ms() - rec_since) / 1000);
+}
+
+static void rec_time(char out[16]) {
+    int t = rec_seconds();
+
+    if (t >= 3600)
+        snprintf(out, 16, "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60);
+    else
+        snprintf(out, 16, "%d:%02d", t / 60, t % 60);
+}
+
+static struct rect rec_rect(void) {
+    char t[16];
+    int width;
+
+    rec_time(t);
+    width = 12 + 10 + 8 + gui_text_width(t, 1) + 14;
+    return (struct rect){screen.width - width - 12, 12, width, REC_HEIGHT};
+}
+
+static struct rect countdown_rect(void) {
+    return (struct rect){(screen.width - COUNTDOWN_SIZE) / 2, (screen.height - COUNTDOWN_SIZE) / 2, COUNTDOWN_SIZE,
+                         COUNTDOWN_SIZE};
+}
+
+static void draw_rec_piece(struct gui_canvas *c, int ox, int oy, int arg) {
+    struct rect r = rec_rect();
+    char t[16];
+
+    (void)arg;
+    rec_time(t);
+    gui_fill_rounded(c, r.x - ox, r.y - oy, r.width, r.height, GUI_MAX_RADIUS, 0x1E2129);
+    gui_fill_rounded(c, r.x + 12 - ox, r.y + (r.height - 10) / 2 - oy, 10, 10, GUI_MAX_RADIUS, REC_RED);
+    gui_text(c, r.x + 12 + 10 + 8 - ox, r.y + (r.height - GUI_CHAR_HEIGHT) / 2 - oy, t, 0xFFFFFF, 1);
+}
+
+static void draw_countdown_piece(struct gui_canvas *c, int ox, int oy, int arg) {
+    struct rect r = countdown_rect();
+    char n[4];
+    int left = COUNTDOWN_S - rec_seconds();
+
+    (void)arg;
+    snprintf(n, sizeof(n), "%d", left > 0 ? left : 1);
+    gui_fill_rounded(c, r.x - ox, r.y - oy, r.width, r.height, GUI_MAX_RADIUS, 0x1E2129);
+    gui_text(c, r.x + (r.width - gui_text_width(n, 4)) / 2 - ox, r.y + (r.height - GUI_CHAR_HEIGHT * 4) / 2 - oy, n,
+             0xFFFFFF, 4);
+}
+
+static void lay_recording(void) {
+    rec_piece.opacity = 0.9f, rec_piece.radius = REC_HEIGHT / 2;
+    lay_piece(&rec_piece, LAYER_CURSOR, rec_state == REC_RECORDING, rec_rect(), draw_rec_piece, 0);
+    countdown_piece.opacity = 0.9f, countdown_piece.radius = COUNTDOWN_SIZE / 2;
+    lay_piece(&countdown_piece, LAYER_CURSOR, rec_state == REC_COUNTING, countdown_rect(), draw_countdown_piece, 0);
+    for (struct piece *p = &rec_piece; p; p = p == &rec_piece ? &countdown_piece : NULL) {
+        if (p->part) {
+            server_part_unrecorded(p->part);
+            server_part_raise(p->part);
+        }
+    }
+}
+
+// Its time or number changed: all of it drawn again.
+static void redraw_recording(void) {
+    struct piece *p = rec_state == REC_COUNTING ? &countdown_piece : &rec_piece;
+
+    lay_recording();
+    if (p->part && p->shown)
+        draw_in(p->part, server_part_place(p->part, p->at.x, p->at.y, p->at.width, p->at.height), p->at, p->at, true,
+                p->draw, 0);
+}
+
+static void begin_recording(void) {
+    char stamp[32], dir[GUI_PATH_MAX], error[256];
+    const char *home = getenv("HOME");
+    time_t now = time(NULL);
+    int width, height, fps = rec_asked.fps > 0 ? rec_asked.fps : server_refresh_rate();
+
+    snprintf(dir, sizeof(dir), "%s/Videos", home && strcmp(home, "/") ? home : "");
+    mkdir(dir, 0755);
+    strftime(stamp, sizeof(stamp), "%Y-%m-%d %H.%M.%S", localtime(&now));
+    snprintf(rec_path, sizeof(rec_path), "%s/Recording %s.%s", dir, stamp, rec_format);
+    for (int i = 2; access(rec_path, F_OK) == 0; i++)
+        snprintf(rec_path, sizeof(rec_path), "%s/Recording %s (%d).%s", dir, stamp, i, rec_format);
+    server_screen_pixels(&width, &height);
+    rec_asked.format = rec_format;
+    if (!record_start(rec_path, &rec_asked, width, height, fps, error, sizeof(error))) {
+        printf("wm: recording failed: %s\n", error);
+        add_notice("Couldn't record the screen", error, "recorder");
+        rec_state = REC_IDLE;
+        redraw_recording();
+        return;
+    }
+    rec_state = REC_RECORDING;
+    rec_since = now_ms(), rec_shown = 0;
+    redraw_recording();
+    server_want_frame();
+
+    struct rect r = rec_rect();
+
+    printf("wm: recording to %s, %dx%d at %d fps\n", rec_path, width & ~1, height & ~1, fps);
+    printf("wm: recording shown at %d %d %d %d\n", r.x, r.y, r.width, r.height);
+}
+
+void wm_record(const struct gui_recording *r) {
+    if (rec_state != REC_IDLE)
+        return;
+    rec_asked = *r;
+    snprintf(rec_format, sizeof(rec_format), "%s", r->format);
+    if (r->countdown) {
+        rec_state = REC_COUNTING;
+        rec_since = now_ms(), rec_shown = 0;
+        redraw_recording();
+        printf("wm: recording in %d\n", COUNTDOWN_S);
+    } else {
+        begin_recording();
+    }
+}
+
+// Ctrl+Print Screen: the recorder, or stopping what it started.
+static void record_key(void) {
+    if (rec_state == REC_IDLE) {
+        if (server_start_recorder(RECORDER_PATH, -1))
+            printf("wm: recorder opened\n");
+        else
+            add_notice("Couldn't open the recorder", RECORDER_PATH, NULL);
+    } else if (rec_state == REC_COUNTING) {
+        rec_state = REC_IDLE;
+        redraw_recording();
+        printf("wm: recording cancelled\n");
+    } else if (rec_state == REC_RECORDING) {
+        printf("wm: recording stopped after %d s\n", rec_seconds());
+        record_stop();
+        rec_state = REC_SAVING;
+        redraw_recording();
+    }
+}
+
+// Each time round: the countdown and time going on, and whether ffmpeg's finished.
+// Returns how long until the next second, or -1 if it's not recording.
+static int check_recording(void) {
+    char error[256];
+    int done;
+
+    if (rec_state == REC_IDLE)
+        return -1;
+    if (rec_state == REC_COUNTING && now_ms() - rec_since >= COUNTDOWN_S * 1000)
+        begin_recording();
+    if ((rec_state == REC_RECORDING || rec_state == REC_SAVING) && (done = record_check(error, sizeof(error)))) {
+        bool saved = done > 0 && rec_state == REC_SAVING;
+        char command[GUI_PATH_MAX + 32];
+        struct notice *n;
+
+        rec_state = REC_IDLE;
+        redraw_recording();
+        if (saved) {
+            printf("wm: recording saved %s\n", rec_path);
+            n = add_notice("Recording saved", strrchr(rec_path, '/') + 1, "recorder");
+            snprintf(command, sizeof(command), "files --select '%s'", rec_path);
+            notice_file(n, rec_path);
+            notice_action(n, "Show", command);
+        } else {
+            printf("wm: recording failed: %s\n", done > 0 ? "ffmpeg stopped" : error);
+            add_notice("The recording stopped", done > 0 ? "ffmpeg stopped." : error, "recorder");
+        }
+        return -1;
+    }
+    if (rec_state != REC_COUNTING && rec_state != REC_RECORDING)
+        return 200; // saving: ffmpeg's looked at again soon
+    if (rec_seconds() != rec_shown) {
+        rec_shown = rec_seconds();
+        redraw_recording();
+    }
+    return (int)(1000 - (now_ms() - rec_since) % 1000);
 }
 
 static void start_choosing(void) {
@@ -6852,6 +7050,11 @@ static void handle_key(const struct key_event *e) {
     }
     if (switch_key(e) || search_key(e) || menu_key(e))
         return;
+    if (e->code == KEY_PRINT_SCREEN && (e->modifiers & KEY_MOD_CTRL)) {
+        if (e->pressed)
+            record_key();
+        return;
+    }
     if (e->code == KEY_PRINT_SCREEN || e->code == KEY_SYSRQ
         || (super && (e->modifiers & KEY_MOD_SHIFT) && e->code == KEY_S)) { // SysRq is Alt+Print Screen
         if (e->pressed && (e->code == KEY_S || (e->modifiers & KEY_MOD_SHIFT)))
@@ -7252,6 +7455,7 @@ int main(int argc, char **argv) {
         struct pollfd *input = fds + 7;
         int network_wait, polkit_wait, bluetooth_wait, fd_count = 7 + display->poll_fds(input);
 
+        fds[3] = (struct pollfd){.fd = record_fd(), .events = POLLIN}; // ffmpeg, while recording
         fds[4] = (struct pollfd){.fd = update_fd, .events = POLLIN};
         fds[5] = (struct pollfd){.fd = desktop_watch, .events = POLLIN};
         if (update_due < 0 && logged_in && !login_mode)
@@ -7290,6 +7494,9 @@ int main(int argc, char **argv) {
         timeout = leave_wait >= 0 && leave_wait < timeout ? leave_wait : timeout;
 
         int laptop_wait = check_laptop();
+        int record_wait = check_recording();
+
+        laptop_wait = record_wait >= 0 && (laptop_wait < 0 || record_wait < laptop_wait) ? record_wait : laptop_wait;
 
         timeout = laptop_wait >= 0 && (timeout < 0 || laptop_wait < timeout) ? laptop_wait : timeout;
         if (login_due >= 0) {

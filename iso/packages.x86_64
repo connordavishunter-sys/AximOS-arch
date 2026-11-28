@@ -12,6 +12,7 @@ networkmanager
 bluez
 bluez-utils
 udisks2
+ffmpeg
 pipewire
 pipewire-pulse
 pipewire-alsa

@@ -1,5 +1,6 @@
 #include "server.h"
 #include "aximos-shell-v1-protocol.h"
+#include "record.h"
 #include <drm_fourcc.h>
 #include <ctype.h>
 #include <errno.h>
@@ -78,6 +79,7 @@ struct scene_part {
     struct gui_canvas canvas;
     int x, y, width, height, scale;
     unsigned drawn; // which drawing of it's in its buffer, of all parts', so copies know theirs is old
+    bool unrecorded; // left out of recordings of the screen
 };
 static unsigned parts_drawn;
 
@@ -130,6 +132,10 @@ static struct server {
     struct wl_list surfaces, shells, keyboards;
     struct wl_client *login; // the log-in screen's connection
     struct wl_listener login_destroy;
+    struct wl_client *recorder; // and the recorder's
+    struct wl_listener recorder_destroy;
+    struct scene_part *unrecorded[8]; // parts left out of recordings
+    int unrecorded_count;
     struct wl_listener new_output, new_input, new_toplevel, new_popup, new_xsurface, xwayland_ready, frame,
         output_destroy, request_cursor, request_shape, request_selection, request_primary, request_drag, start_drag,
         set_selection, new_decoration, motion, motion_absolute, button, axis, swipe_begin, swipe_update, swipe_end;
@@ -236,6 +242,10 @@ struct scene_part *server_part_new(enum server_layer layer) {
 void server_part_free(struct scene_part *p) {
     if (!p)
         return;
+    for (int i = 0; i < server.unrecorded_count; i++) {
+        if (server.unrecorded[i] == p)
+            server.unrecorded[i--] = server.unrecorded[--server.unrecorded_count];
+    }
     wlr_scene_node_destroy(&p->tree->node); // which lets go of its buffer
     if (p->buffer)
         wlr_buffer_drop(&p->buffer->base);
@@ -277,6 +287,13 @@ struct gui_canvas *server_part_place(struct scene_part *p, int x, int y, int wid
 
 void server_part_show(struct scene_part *p, bool shown) {
     wlr_scene_node_set_enabled(&p->tree->node, shown && p->buffer);
+}
+
+void server_part_unrecorded(struct scene_part *p) {
+    if (!p->unrecorded && server.unrecorded_count < 8) {
+        p->unrecorded = true;
+        server.unrecorded[server.unrecorded_count++] = p;
+    }
 }
 
 void server_part_raise(struct scene_part *p) {
@@ -323,14 +340,58 @@ void server_part_drawn(struct scene_part *p, int x, int y, int width, int height
     pixman_region32_fini(&damage);
 }
 
+// While recording, the screen as it's shown, but for the parts left out of it, read
+// back into the recording's frame, width by height of the screen's pixels. The
+// whole screen's drawn again, as with server_read_screen.
+static bool capture(uint32_t *into) {
+    struct wlr_scene_node *hidden[16];
+    struct wlr_output_state state;
+    struct wlr_texture *texture = NULL;
+    int count = 0;
+    bool ok = false;
+
+    for (struct scene_part **p = server.unrecorded; p < server.unrecorded + server.unrecorded_count; p++) {
+        if ((*p)->tree->node.enabled && count < 16) {
+            hidden[count++] = &(*p)->tree->node;
+            wlr_scene_node_set_enabled(&(*p)->tree->node, false);
+        }
+    }
+    wlr_damage_ring_add_whole(&server.scene_output->damage_ring);
+    wlr_output_state_init(&state);
+    if (wlr_scene_output_build_state(server.scene_output, &state, NULL) && state.buffer
+        && (texture = wlr_texture_from_buffer(server.renderer, state.buffer))) {
+        int width = server.output->width & ~1, height = server.output->height & ~1;
+
+        width = (int)texture->width < width ? (int)texture->width : width;
+        height = (int)texture->height < height ? (int)texture->height : height;
+        ok = wlr_texture_read_pixels(texture, &(struct wlr_texture_read_pixels_options){
+                                                  .data = into, .format = DRM_FORMAT_XRGB8888,
+                                                  .stride = (uint32_t)(server.output->width & ~1) * 4,
+                                                  .src_box = {0, 0, width, height}});
+        wlr_texture_destroy(texture);
+    }
+    wlr_output_state_finish(&state);
+    for (int i = 0; i < count; i++)
+        wlr_scene_node_set_enabled(hidden[i], true);
+    wlr_damage_ring_add_whole(&server.scene_output->damage_ring);
+    return ok;
+}
+
 // Each frame: the scene, drawn by the GPU where it's changed, then apps told it's
-// shown, so they draw their next.
+// shown, so they draw their next. While recording, the frames it's due go to it
+// first, and the next frame's asked for, so they keep coming however still it is.
 static void on_frame(struct wl_listener *l, void *data) {
     struct timespec now;
+    int due;
 
     (void)l, (void)data;
     if (!server.scene_output)
         return;
+    if (record_running()) {
+        if ((due = record_due()) > 0 && capture(record_buffer()))
+            record_frames(due);
+        wlr_output_schedule_frame(server.output);
+    }
     wlr_scene_output_commit(server.scene_output,
                             &(struct wlr_scene_output_state_options){.color_transform = server.night});
     clock_gettime(CLOCK_MONOTONIC, &now);
@@ -1539,9 +1600,19 @@ static void shell_unlock(struct wl_client *client, struct wl_resource *resource)
         wm_unlock();
 }
 
+// Only from the recorder wm started, as nothing else should record the screen.
+static void shell_record(struct wl_client *client, struct wl_resource *resource, const char *format, uint32_t quality,
+                         uint32_t height, uint32_t fps, uint32_t microphone, uint32_t system_sound, uint32_t countdown) {
+    (void)resource;
+    if (client != server.recorder || (strcmp(format, "mp4") && strcmp(format, "webm") && strcmp(format, "mkv")))
+        return;
+    wm_record(&(struct gui_recording){format, (int)(quality % 3), height > 8640 ? 0 : (int)height,
+                                      fps > 1000 ? 0 : (int)fps, microphone, system_sound, countdown});
+}
+
 static const struct aximos_shell_v1_interface shell_impl = {
     .destroy = shell_destroy, .set_translucent = shell_set_translucent, .notify = shell_notify,
-    .settings_changed = shell_settings_changed, .unlock = shell_unlock};
+    .settings_changed = shell_settings_changed, .unlock = shell_unlock, .record = shell_record};
 
 static void shell_gone(struct wl_resource *resource) {
     wl_list_remove(wl_resource_get_link(resource));
@@ -1583,28 +1654,68 @@ static void on_login_destroy(struct wl_listener *l, void *data) {
     wm_login_gone();
 }
 
-bool server_start_login(const char *path, const char *option) {
+// A program wm starts with a connection of its own, so what it asks is known to be its.
+static struct wl_client *start_own(const char *path, const char *name, const char *option, int out) {
+    struct wl_client *client;
     int pair[2];
     pid_t pid;
 
     if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair) < 0)
-        return false;
+        return NULL;
     if ((pid = fork()) == 0) {
         char fd[16];
 
         snprintf(fd, sizeof(fd), "%d", dup(pair[1])); // without close-on-exec
         setenv("WAYLAND_SOCKET", fd, 1);
-        execl(path, "login", option, (char *)NULL);
+        if (out >= 0)
+            dup2(out, 1);
+        execl(path, name, option, (char *)NULL);
         _exit(127);
     }
     close(pair[1]);
-    if (pid < 0 || !(server.login = wl_client_create(server.display, pair[0]))) {
+    if (pid < 0 || !(client = wl_client_create(server.display, pair[0]))) {
         close(pair[0]);
-        return false;
+        return NULL;
     }
+    return client;
+}
+
+bool server_start_login(const char *path, const char *option) {
+    if (!(server.login = start_own(path, "login", option, -1)))
+        return false;
     server.login_destroy.notify = on_login_destroy;
     wl_client_add_destroy_listener(server.login, &server.login_destroy);
     return true;
+}
+
+static void on_recorder_destroy(struct wl_listener *l, void *data) {
+    (void)l, (void)data;
+    wl_list_remove(&server.recorder_destroy.link);
+    server.recorder = NULL;
+}
+
+bool server_start_recorder(const char *path, int out) {
+    if (server.recorder)
+        return true; // it's open
+    if (!(server.recorder = start_own(path, "recorder", NULL, out)))
+        return false;
+    server.recorder_destroy.notify = on_recorder_destroy;
+    wl_client_add_destroy_listener(server.recorder, &server.recorder_destroy);
+    return true;
+}
+
+int server_refresh_rate(void) {
+    return server.output && server.output->refresh > 0 ? (server.output->refresh + 500) / 1000 : 60;
+}
+
+void server_screen_pixels(int *width, int *height) {
+    *width = server.output ? server.output->width : 0;
+    *height = server.output ? server.output->height : 0;
+}
+
+void server_want_frame(void) {
+    if (server.output)
+        wlr_output_schedule_frame(server.output);
 }
 
 void server_close_apps(void) {
@@ -2344,7 +2455,7 @@ static bool open_server(struct screen *screen) {
            &server.new_decoration, on_new_decoration);
     wlr_server_decoration_manager_set_default_mode(wlr_server_decoration_manager_create(server.display),
                                                    WLR_SERVER_DECORATION_MANAGER_MODE_SERVER);
-    server.shell = wl_global_create(server.display, &aximos_shell_v1_interface, 1, NULL, bind_shell);
+    server.shell = wl_global_create(server.display, &aximos_shell_v1_interface, 2, NULL, bind_shell);
 
     server.cursor = wlr_cursor_create();
     wlr_cursor_attach_output_layout(server.cursor, server.layout);

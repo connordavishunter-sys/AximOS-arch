@@ -111,6 +111,17 @@ int gui_due_ms(void);
 // From the log-in or lock screen wm started, once someone's in.
 bool gui_unlock(void);
 
+// From the recorder wm started: has wm record the screen, to a new file in ~/Videos,
+// until Ctrl+Print Screen's pressed again. Returns false if wm can't be asked.
+struct gui_recording {
+    const char *format; // "mp4", "webm" or "mkv"
+    int quality;        // 0 high, 1 medium, 2 low
+    int height;         // the video's, in pixels, or 0 for the screen's own
+    int fps;            // or 0 for the screen's own rate
+    bool microphone, system_sound, countdown; // the countdown from 5, before it starts
+};
+bool gui_record(const struct gui_recording *r);
+
 // Returns NULL if wm refused or memory ran out.
 struct gui_window *gui_create_window(const char *title, int width, int height);
 void gui_destroy_window(struct gui_window *window);

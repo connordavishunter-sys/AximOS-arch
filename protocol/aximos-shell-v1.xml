@@ -2,11 +2,12 @@
 <protocol name="aximos_shell_v1">
   <copyright>Part of AximOS.</copyright>
 
-  <interface name="aximos_shell_v1" version="1">
+  <interface name="aximos_shell_v1" version="2">
     <description summary="what AximOS's desktop does beyond Wayland's own">
       libgui's apps use it for what wm does that Wayland has no protocol for:
       notifications, blur behind see-through windows, the screen's size and
-      scale, settings changing, and the log-in screen unlocking the desktop.
+      scale, settings changing, the log-in screen unlocking the desktop, and
+      the recorder starting a recording.
     </description>
 
     <request name="destroy" type="destructor"/>
@@ -54,5 +55,23 @@
     <event name="settings_changed">
       <description summary="load the settings again"/>
     </event>
+
+    <request name="record" since="2">
+      <description summary="from the recorder wm started: record the screen">
+        wm records the screen, but for what it draws to say it's recording, to a
+        new file in ~/Videos, until Ctrl+Print Screen is pressed again. format is
+        "mp4", "webm" or "mkv"; quality 0 for high, 1 medium or 2 low; height the
+        video's, in pixels, or 0 for the screen's own; fps 0 for the screen's own
+        rate. microphone and system_sound are 1 to record them, and countdown 1 to
+        count down from 5 first.
+      </description>
+      <arg name="format" type="string"/>
+      <arg name="quality" type="uint"/>
+      <arg name="height" type="uint"/>
+      <arg name="fps" type="uint"/>
+      <arg name="microphone" type="uint"/>
+      <arg name="system_sound" type="uint"/>
+      <arg name="countdown" type="uint"/>
+    </request>
   </interface>
 </protocol>
