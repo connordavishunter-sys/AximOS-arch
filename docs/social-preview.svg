@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640">
+  <rect width="1280" height="640" fill="#1E2129"/>
+  <g transform="translate(180 180) scale(2.3333)">
+    <rect width="120" height="120" rx="28" fill="#3D63DD"/>
+    <path d="M28 96 L52 24 L68 24 L44 96 Z" fill="#fff"/>
+    <path d="M52 24 L68 24 L92 96 L76 96 Z" fill="#fff" fill-opacity="0.55"/>
+    <path d="M54 66 L66 66 L69.7 77 L50.3 77 Z" fill="#fff" fill-opacity="0.8"/>
+  </g>
+  <text x="530" y="330" font-family="DejaVu Sans" font-weight="bold" font-size="124" fill="#fff">AximOS</text>
+  <text x="534" y="410" font-family="DejaVu Sans" font-size="40" fill="#A3AEC4">A desktop for Arch Linux</text>
+</svg>

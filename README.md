@@ -2,6 +2,8 @@
 > Opus 5.5, in Claude Code. Contributions from others say in their pull request which AI
 > tools, if any, helped write them.
 
+<p align="center"><img src="docs/logo.svg" width="112" alt="AximOS's logo, an A of glass"></p>
+
 # AximOS on Arch
 
 AximOS's desktop on Arch Linux: **wm**, AximOS's window manager, as a Wayland compositor
@@ -61,7 +63,8 @@ Still to come: screens beyond the first.
   screen's own resolution, and only laid out in the desktop's pixels, each two of the
   screen's across.
 - **Icons** are 16x16, with a 32x32 one for 2x beside each, `name@2x.png`, which
-  `tools/icons.py` draws.
+  `tools/icons.py` draws. AximOS's logo, an A of glass on the accent colour, is
+  `logo` there, and `docs/logo.svg` at any size.
 - **libgui** (`user/libgui`) is a Wayland client: each window is an xdg-shell toplevel,
   drawn from shared memory, with the clipboard and dragging files on Wayland's data
   device. wm's own drags, from the desktop, are Wayland drags too, once over an app,

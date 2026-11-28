@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <title>AximOS</title>
+  <rect width="120" height="120" rx="28" fill="#3D63DD"/>
+  <path d="M28 96 L52 24 L68 24 L44 96 Z" fill="#fff"/>
+  <path d="M52 24 L68 24 L92 96 L76 96 Z" fill="#fff" fill-opacity="0.55"/>
+  <path d="M54 66 L66 66 L69.7 77 L50.3 77 Z" fill="#fff" fill-opacity="0.8"/>
+</svg>

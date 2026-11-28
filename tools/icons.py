@@ -13,6 +13,7 @@ YELLOW, YELLOW_DARK = (255, 204, 65), (222, 170, 48)
 BLUE, BLUE_LIGHT, SKY, MOUNTAIN = (64, 102, 225), (90, 150, 240), (75, 140, 237), (66, 167, 120)
 RED, GREEN, ORANGE, WHITE = (229, 79, 79), (78, 212, 123), (240, 120, 50), (255, 255, 255)
 DARK, DARK_EDGE = (22, 26, 34), (85, 94, 113)
+ACCENT, ACCENT_GLASS, ACCENT_BAR = (61, 99, 221), (168, 185, 240), (216, 224, 248)  # white at 55% and 80% over it
 
 
 class Icon:
@@ -403,6 +404,12 @@ def draw(name):
         i.rect(3, 6, 29, 26, DARK, 1.5)
         i.line([(7, 11), (12, 15), (7, 19)], (90, 210, 110), 2)
         i.rect(15, 19, 24, 21.5, (200, 205, 215), 0.5)
+    elif name == 'logo':  # AximOS's: an A of glass, its right side see-through, on the accent colour
+        i.rect(0, 0, 32, 32, ACCENT, 7.5)
+        k = 32 / 120  # drawn as docs/logo.svg is, in 120 units
+        i.poly([(x * k, y * k) for x, y in ((52, 24), (68, 24), (92, 96), (76, 96))], ACCENT_GLASS)
+        i.poly([(x * k, y * k) for x, y in ((54, 66), (66, 66), (69.7, 77), (50.3, 77))], ACCENT_BAR)
+        i.poly([(x * k, y * k) for x, y in ((28, 96), (52, 24), (68, 24), (44, 96))], WHITE)
     elif name == 'widgets':
         i.rect(1, 3, 31, 29, (44, 50, 62), 3)
         for n, at in enumerate((20, 11, 17)):
@@ -414,7 +421,7 @@ def draw(name):
     return i
 
 
-for name in ('bluetooth', 'bluetooth-off', 'drive') + ('add', 'close', 'copy', 'cut', 'delete', 'find', 'fullscreen', 'gear', 'info', 'keyboard', 'link', 'maximize', 'minimize', 'new-file', 'new-folder', 'open', 'position', 'refresh', 'rename', 'restore', 'select-all', 'undo', 'actual-size', 'goto', 'line-numbers', 'progress', 'redo', 'replace', 'save', 'save-as', 'wrap', 'zoom-in', 'zoom-out'):  # new ones, at 1x too
+for name in ('bluetooth', 'bluetooth-off', 'drive') + ('add', 'close', 'copy', 'cut', 'delete', 'find', 'fullscreen', 'gear', 'info', 'keyboard', 'link', 'maximize', 'minimize', 'new-file', 'new-folder', 'open', 'position', 'refresh', 'rename', 'restore', 'select-all', 'undo', 'actual-size', 'goto', 'line-numbers', 'progress', 'redo', 'replace', 'save', 'save-as', 'wrap', 'zoom-in', 'zoom-out', 'logo'):  # new ones, at 1x too
     if not os.path.exists(os.path.join(ICONS, name + '.png')):
         draw(name).image.resize((16, 16), Image.LANCZOS).save(os.path.join(ICONS, name + '.png'))
 
