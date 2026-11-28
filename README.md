@@ -171,7 +171,7 @@ of simulated radios with.
 
 CONTRIBUTING.md says how to send a change: fork, try it with `make run`, test it in
 the VM, and open a pull request. docs/hacking.md is a map of the code, for a first
-change. Bugs go in Issues, and questions and ideas in Discussions; security holes go
+change, and docs/libgui.md how to write an app. Bugs go in Issues, and questions and ideas in Discussions; security holes go
 privately, as SECURITY.md says. Everyone's expected to follow CODE_OF_CONDUCT.md.
 
 ## License

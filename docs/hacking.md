@@ -63,7 +63,7 @@ to its log, which is the journal's `wm` on the ISO, or the terminal with `make r
 
 libgui is immediate-mode: each frame, an app calls widget functions between
 `gui_ui_begin` and `gui_ui_end`, and each returns whether it was used. There's no
-tree of widgets to keep in step. `include/gui.h` has all of it, with what each does.
+tree of widgets to keep in step. `include/gui.h` has all of it, with what each does, and docs/libgui.md is the guide.
 
 - `ui.c`: the widgets, such as buttons, text boxes, lists, dropdowns, tabs and menus.
 - `draw.c`, `font.c`, `cell.c`: drawing, text, and the terminal's cells.
@@ -74,57 +74,9 @@ tree of widgets to keep in step. `include/gui.h` has all of it, with what each d
 
 ## An app of your own
 
-An app is a folder in `user/` with its C files, built by the Makefile's rule for
-`APPS`. A small one:
-
-```c
-#include <aximos.h>
-#include <gui.h>
-
-static int clicks;
-
-// Each frame: the widgets, from the top, as they are now.
-static void frame(struct gui_ui *ui) {
-    gui_ui_begin(ui);
-    gui_heading(ui, "Hello");
-    if (gui_button(ui, "Click me"))
-        clicks++;
-    gui_label(ui, "Clicked %d times", clicks);
-    gui_ui_end(ui);
-}
-
-int main(int argc, char **argv) {
-    help_option(argc, argv, "usage: hello\nSays hello.\n");
-    struct gui_window *window;
-    struct gui_message e;
-    struct gui_ui ui;
-
-    if (!gui_connect() || !(window = gui_create_window("Hello", 300, 160)))
-        return 1;
-    gui_ui_init(&ui, window);
-    frame(&ui);
-    while (gui_next_event(&e) && e.type != GUI_CLOSE) {
-        if (gui_ui_event(&ui, &e)) // it changed something, so it's drawn again
-            frame(&ui);
-    }
-    gui_destroy_window(window);
-    return 0;
-}
-```
-
-To add it:
-
-1. Put it in `user/hello/hello.c`.
-2. Add `hello` to one of the Makefile's `APPS_…` folders, which are the start menu's,
-   or to `APPS` for the top level. If it links more than libgui, add `LIBS_hello`.
-3. Give it an icon in `tools/icons.py`, an `elif name == 'hello':` drawing, saved in
-   `share/icons/apps/`, and run `python3 tools/icons.py`.
-4. Try it with `make run RUN_APP=$PWD/build/run/lib/aximos/apps/<folder>/hello`.
-5. Add a test in `tests/`, as `tests/recorder_test.py` or `tests/term_test.py` do:
-   start it, find its widgets from what it prints, click them, and check what happens.
-
-Apps the tests drive print where their widgets are, such as `recorder: at start 10 378 110 26`, so
-the tests can click them; `gui_last_rect` says where the last widget went.
+docs/libgui.md is the guide to writing one: a first app, how frames and labels work,
+laying out, the widgets, menus, dialogs, drawing your own, timers, and making it
+testable, with the steps to add it to the build.
 
 ## Tests
 

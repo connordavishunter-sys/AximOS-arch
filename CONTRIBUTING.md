@@ -100,8 +100,8 @@ them yourself. A pull request needs:
 
 ## How the code's written
 
-docs/hacking.md is a map of the code: where in wm, libgui and the apps to look, and a
-small app to start from.
+docs/hacking.md is a map of the code: where in wm, libgui and the apps to look.
+docs/libgui.md is how to write an app with libgui.
 
 
 - It's C, built by the Makefile, with no other build system. Match the style of

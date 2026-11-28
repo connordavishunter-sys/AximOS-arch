@@ -1,8 +1,8 @@
 # Working on AximOS-arch
 
 AximOS's desktop (wm, libgui and its apps) on Arch. README.md covers how it fits
-together, docs/hacking.md where things are in the code, and docs/scene.md the GPU
-compositing. This file is how we work on it.
+together, docs/hacking.md where things are in the code, docs/libgui.md how to write
+an app, and docs/scene.md the GPU compositing. This file is how we work on it.
 
 ## The loop for every change
 
