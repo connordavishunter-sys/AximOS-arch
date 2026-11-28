@@ -102,6 +102,9 @@ Still to come: screens beyond the first.
   from Settings or the boot menu's recovery entry, which starts a text console without
   wm, puts back the versions it replaced: from pacman's cache, or else the Arch Linux
   Archive, or the release, which keeps the version before the newest.
+- **The live ISO** is on SourceForge, at sourceforge.net/projects/aximos, as GitHub's
+  releases can't hold a file over 2 GiB: `make publish-iso SF_USER=...` uploads it,
+  with its checksum and signature, which an `iso-rN` release here has too, with the link.
 - **Logging in**: greetd runs `wm --login`, whose log-in screen (`user/login`) logs in
   through greetd's socket. The lock screen checks the password with PAM.
 

@@ -14,6 +14,8 @@ together; docs/scene.md covers the GPU compositing. This file is how we work on 
 4. On "Yes, publish rN": commit, `git push`, then
    `make packages > build/packages.log && make publish`. The laptop updates from that
    through Settings → Updates.
+   When the maintainer asks for an ISO release too: `make publish-iso SF_USER=cdh2934`,
+   which builds the ISO if it's out of date and puts it on SourceForge.
 
 Publishing needs AximOS's signing key, so only the maintainer does step 4. Contributors
 stop at a tested change, and open a pull request, as CONTRIBUTING.md says: with a test

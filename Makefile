@@ -65,7 +65,7 @@ WM := $(BUILD)/bin/wm
 APP_PATHS := $(APPS:%=$(BUILD)/apps/%)
 TOOL_PATHS := $(GUI_TOOLS:%=$(BUILD)/bin/%) $(LIBEXEC_TOOLS:%=$(BUILD)/libexec/%)
 
-.PHONY: all install iso packages publish test clean help
+.PHONY: all install iso packages publish publish-iso test clean help
 .SECONDEXPANSION:
 
 all: $(WM) $(APP_PATHS) $(TOOL_PATHS) $(CODEC_PATHS)
@@ -203,6 +203,34 @@ $(ISO): $(shell find iso -type f) $(wildcard $(REPO)/*.pkg.tar.zst)
 	sudo chown -R $(shell id -u):$(shell id -g) $(BUILD)/iso-out
 	mv $(BUILD)/iso-out/aximos-*.iso $@ && rmdir $(BUILD)/iso-out
 
+# The live ISO, on SourceForge, as a GitHub release can't hold a file over 2 GiB: in a
+# folder of its own for each release, named for the packages in it, with its checksum
+# and signature. SourceForge's download button is pointed at it, with the API key in
+# SF_KEY, if there is one, and a GitHub release has the checksum and signature too,
+# with the link. SF_USER is the SourceForge account, and SF_SSH_KEY the SSH key it
+# takes for uploading.
+SF_PROJECT := aximos
+SF_USER ?=
+SF_KEY ?= $(HOME)/.config/aximos/sourceforge-key
+SF_SSH_KEY ?= $(HOME)/.ssh/sourceforge_deploy
+$(if $(filter publish-iso,$(MAKECMDGOALS)),$(if $(SF_USER),,$(error make publish-iso SF_USER=<your SourceForge username>)))
+publish-iso: $(ISO)
+	release=$$(ls $(REPO)/aximos-desktop-*.pkg.tar.zst | sed -E 's/.*\.(r[0-9]+)\..*/\1/'); \
+	name=aximos-$$release.iso; out=$(BUILD)/iso-release; \
+	rm -rf $$out && mkdir -p $$out && ln -f $(ISO) $$out/$$name && \
+	(cd $$out && sha256sum $$name > $$name.sha256) && \
+	$(if $(SIGNING_KEY),gpg --batch --yes -u $(SIGNING_KEY) --detach-sign $$out/$$name &&) \
+	rsync -rt -e 'ssh -i $(SF_SSH_KEY) -o IdentitiesOnly=yes' -v --progress $$out/ $(SF_USER)@frs.sourceforge.net:/home/frs/project/$(SF_PROJECT)/$$release/ && \
+	link=https://sourceforge.net/projects/$(SF_PROJECT)/files/$$release/$$name; \
+	if [ -r $(SF_KEY) ]; then \
+		curl -fsS -H 'Accept: application/json' -X PUT -d default=windows -d default=mac -d default=linux \
+			-d default=bsd -d default=solaris -d default=others --data-urlencode "api_key=$$(cat $(SF_KEY))" \
+			$$link >/dev/null && echo "SourceForge's download button gets $$name"; \
+	fi; \
+	gh release create iso-$$release --title "AximOS $$release" --latest \
+		--notes "The live ISO, which boots straight into the desktop and installs AximOS: [$$name]($$link/download), on SourceForge, as it's too big for GitHub. Check it with \`sha256sum -c $$name.sha256\`, and \`gpg --verify $$name.sig\` with aximos-keyring's key." \
+		$$out/$$name.sha256 $(if $(SIGNING_KEY),$$out/$$name.sig)
+
 test: $(ISO)
 	python3 tests/run.py
 
@@ -214,4 +242,5 @@ help:
 	@echo "make install    installs them under DESTDIR and PREFIX, $(PREFIX)"
 	@echo "make packages   makes the pacman packages, in a clean Arch chroot"
 	@echo "make iso        makes build/aximos.iso, a live Arch with the desktop"
+	@echo "make publish-iso SF_USER=...  puts the ISO on SourceForge, and its checksum on GitHub"
 	@echo "make test       boots the ISO in QEMU and runs tests/"
