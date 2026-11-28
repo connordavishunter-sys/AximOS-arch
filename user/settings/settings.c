@@ -629,6 +629,7 @@ static void power_page(struct gui_ui *ui) {
 
 // The computer: its name, which can change, and what it is.
 static struct about about;
+#define LOGO_SIZE 48 // on About
 static char new_hostname[64];
 
 static const char *bytes(uint64_t n, char out[16]) {
@@ -638,7 +639,16 @@ static const char *bytes(uint64_t n, char out[16]) {
 
 static void about_page(struct gui_ui *ui) {
     char a[16], b[16];
+    const struct gui_image *logo = gui_icon("logo-big");
 
+    if (logo) { // AximOS's logo, with its name beside it
+        struct gui_rect r = gui_space(ui, LOGO_SIZE, LOGO_SIZE);
+
+        gui_draw_image(&ui->window->canvas, r.x, r.y, logo);
+        gui_same_line(ui);
+    }
+    gui_heading(ui, "AximOS");
+    gui_separator(ui);
     gui_label(ui, "The computer's name");
     bool rename = gui_button(ui, "Rename");
 

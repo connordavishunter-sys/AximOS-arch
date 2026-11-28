@@ -65,7 +65,7 @@ package_aximos-installer() {
     pkgdesc='AximOS installer: puts AximOS from its live ISO onto a drive, beside other systems or in their place'
     depends=(aximos-libgui sudo arch-install-scripts rsync gptfdisk parted dosfstools e2fsprogs limine efibootmgr)
     _install_all
-    _take usr/lib/aximos/apps/System/installer usr/bin/aximos-install
+    _take usr/lib/aximos/apps/System/installer usr/bin/aximos-install usr/share/aximos/boot # the boot menu's logo
 }
 
 package_aximos-keyring() {

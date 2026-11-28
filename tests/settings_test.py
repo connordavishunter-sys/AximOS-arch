@@ -19,6 +19,8 @@ try:
     start(vm, 'settings', '/usr/lib/aximos/apps/System/settings About')
     log = said(vm, 'settings', 'settings: at rename')
     check('Settings opens on About', log and 'settings: tab About' in log, vm.wm_log())
+    time.sleep(1)
+    print('screenshot:', vm.save_screenshot('settings-about'))
     vm.click(*widget(vm, log, 'settings', 'hostname'))
     vm.key('ctrl-a')
     vm.keys('renamedbox')

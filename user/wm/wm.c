@@ -58,7 +58,7 @@
 #define RADIUS settings.corners              // of windows', menus' and panels' corners
 #define SMALL_RADIUS (settings.corners / 2) // of buttons and highlights
 #define TASKBAR_BUTTON_WIDTH 160
-#define LAUNCHER_WIDTH 64
+#define LAUNCHER_WIDTH 80
 
 #define APPS_DIR GUI_APPS
 #define ICONS GUI_SHARE "/icons"
@@ -3231,7 +3231,13 @@ static void draw_taskbar(struct gui_canvas *c, int ox, int oy) {
 
     draw_glass(c, bar, ox, oy);
     gui_fill_rounded(c, l.x - ox, l.y - oy, l.width, l.height, SMALL_RADIUS, TASKBAR_BUTTON);
-    gui_text(c, l.x + (l.width - gui_text_width("Apps", 1)) / 2 - ox, text_y, "Apps", TASKBAR_TEXT, 1);
+    // AximOS's logo, then Apps, together in the middle of it.
+    const struct gui_image *logo = gui_icon("logo");
+    int apps_x = l.x + (l.width - ICON_SIZE - 5 - gui_text_width("Apps", 1)) / 2;
+
+    if (logo)
+        gui_draw_image(c, apps_x - ox, l.y + (l.height - ICON_SIZE) / 2 - oy, logo);
+    gui_text(c, apps_x + ICON_SIZE + 5 - ox, text_y, "Apps", TASKBAR_TEXT, 1);
 
     // A box for each workspace, the one shown in the accent colour, with a dot in
     // those that have windows.

@@ -14,6 +14,7 @@
 // computer's name and the time zone, and shows how far it's got.
 
 #define MAX_DRIVES 16
+#define LOGO_SIZE 48 // on the first page
 
 enum page { CHOOSE, ACCOUNT, ZONE, CONFIRM, INSTALLING, DONE, FAILED };
 enum way { REPLACE, FREE, WHOLE, WAYS }; // the kindest to what's on the drive first
@@ -201,7 +202,14 @@ static void follow(struct gui_ui *ui) {
 
 static void choose(struct gui_ui *ui) {
     bool next = gui_key(ui, KEY_ENTER);
+    const struct gui_image *logo = gui_icon("logo-big");
 
+    if (logo) { // AximOS's logo, beside the heading
+        struct gui_rect r = gui_space(ui, LOGO_SIZE, LOGO_SIZE);
+
+        gui_draw_image(&ui->window->canvas, r.x, r.y, logo);
+        gui_same_line(ui);
+    }
     gui_heading(ui, "Install AximOS");
     if (!drive_count) {
         gui_label(ui, "There's no drive it can go on. It needs one of 16 GiB, or that much free.");

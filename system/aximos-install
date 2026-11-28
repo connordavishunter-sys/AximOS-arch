@@ -99,6 +99,13 @@ boot_menu() {
     live=$(live_disk)
     cat <<EOF
 timeout: 5
+interface_branding: AximOS
+interface_branding_colour: a8b9f0
+wallpaper: boot():/aximos-logo.png
+wallpaper_style: centered
+backdrop: 1e2129
+term_background: ff000000
+term_margin_gradient: 0
 
 /AximOS
     protocol: linux
@@ -229,6 +236,7 @@ EOF
     arch-chroot "$TARGET" mkinitcpio -p linux >/dev/null 2>&1 || die "its boot files couldn't be made"
     mkdir -p "$TARGET/boot/EFI/BOOT"
     cp /usr/share/limine/BOOTX64.EFI "$TARGET/boot/EFI/BOOT/BOOTX64.EFI"
+    cp /usr/share/aximos/boot/logo.png "$TARGET/boot/aximos-logo.png" # under the menu
     boot_menu "$boot" "$(lsblk -no PARTUUID "$root")" >"$TARGET/boot/EFI/BOOT/limine.conf"
 
     # It starts first, in place of any AximOS before it.

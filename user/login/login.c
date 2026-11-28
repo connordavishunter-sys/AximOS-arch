@@ -14,11 +14,12 @@
 // logged in, and PAM checks their password.
 enum page { LOG_IN, LOCKED };
 static const char *const page_names[] = {"log in", "locked"};
-static const int sizes[][2] = {{360, 230}, {360, 200}};
+static const int sizes[][2] = {{360, 290}, {360, 260}};
 
 // What greetd starts once someone's logged in: wm, saying what it does to the journal.
 #define SESSION "[\"systemd-cat\",\"-t\",\"wm\",\"wm\"]"
 #define LOCK_SERVICE "aximos-lock"
+#define LOGO_SIZE 48
 
 static enum page page;
 static struct gui_window *window;
@@ -156,7 +157,11 @@ static void go_to(struct gui_ui *ui, enum page to) {
 // Returns whether the password, and on the log-in page the name, were right.
 static bool log_in(struct gui_ui *ui) {
     bool submit = gui_key(ui, KEY_ENTER);
+    const struct gui_image *logo = gui_icon("logo-big");
+    struct gui_rect r = gui_space(ui, 0, LOGO_SIZE);
 
+    if (logo) // AximOS's logo, over the middle
+        gui_draw_image(&ui->window->canvas, r.x + (r.width - LOGO_SIZE) / 2, r.y, logo);
     gui_heading(ui, page == LOCKED ? "Locked" : "Log in");
     if (page == LOCKED) {
         gui_label(ui, "%s is logged in.", name);

@@ -425,7 +425,19 @@ for name in ('bluetooth', 'bluetooth-off', 'drive') + ('add', 'close', 'copy', '
     if not os.path.exists(os.path.join(ICONS, name + '.png')):
         draw(name).image.resize((16, 16), Image.LANCZOS).save(os.path.join(ICONS, name + '.png'))
 
+# The logo big, for the log-in screen, About and the installer: 48 square, and 96 for 2x.
+big = draw('logo').image
+big.resize((48, 48), Image.LANCZOS).save(os.path.join(ICONS, 'logo-big.png'))
+big.resize((96, 96), Image.LANCZOS).save(os.path.join(ICONS, 'logo-big@2x.png'))
+
+# And for Limine's boot menu, which shows it in the middle of the screen, unscaled: 128
+# square at the bottom of a strip of the menu's own colour, so it's under the menu.
+boot = Image.new('RGBA', (128, 560), (30, 33, 41, 255))
+boot.alpha_composite(big.resize((128, 128), Image.LANCZOS), (0, 432))
+os.makedirs(os.path.join(ICONS, '..', 'boot'), exist_ok=True)
+boot.convert('RGB').save(os.path.join(ICONS, '..', 'boot', 'logo.png'))
+
 for folder_path in (ICONS, os.path.join(ICONS, 'apps')):
     for file in sorted(os.listdir(folder_path)):
-        if file.endswith('.png') and '@2x' not in file:
+        if file.endswith('.png') and '@2x' not in file and file != 'logo-big.png':
             draw(file[:-4]).save(os.path.join(folder_path, file[:-4] + '@2x.png'))

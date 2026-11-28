@@ -53,6 +53,8 @@ try:
     # account, the computer's name and the time zone.
     vm.as_user('/usr/lib/aximos/apps/System/installer > /tmp/installer.log 2>&1')
     check('the installer opens', wait_log(vm, 'installer: drew choose', 60), vm.run('cat /tmp/installer.log'))
+    time.sleep(1)
+    print('screenshot:', vm.save_screenshot('installer-choose'))
     vm.key('ret')
     check('then asks for the account', wait_log(vm, 'installer: drew account', 20), vm.run('cat /tmp/installer.log'))
     vm.keys(f'{NAME}\t{PASSWORD}\t{PASSWORD}\t')
@@ -78,12 +80,24 @@ try:
     menu = vm.run('mount /dev/vdb2 /mnt && cat /mnt/EFI/BOOT/limine.conf; umount /mnt')
     check('with the other drive\'s AximOS in its menu', '/AximOS' in menu and re.search(r'/AximOS, on vda\d', menu) and 'loop' not in menu, menu)
     check('and a recovery entry, without wm', re.search(r'/AximOS, recovery\n.*\n.*\n.*\n    cmdline: .* systemd.unit=multi-user.target\n', menu), menu)
+    logo = vm.run('mount /dev/vdb2 /mnt && ls /mnt/aximos-logo.png; umount /mnt')
+    check('with AximOS\'s name and logo', 'interface_branding: AximOS' in menu and 'wallpaper: boot():/aximos-logo.png' in menu
+          and logo.endswith('/mnt/aximos-logo.png'), (menu, logo))
 finally:
     vm.close()
 
 # The installed AximOS, booted from its drive alone.
 vm = VM(timeout=900, iso=None, disks=(first,))
 try:
+    # Limine's menu, for the 5 seconds it waits: AximOS's logo under it, in the middle.
+    shown, end = False, time.time() + 60
+    while not shown and time.time() < end:
+        w, h, pixel = vm.screenshot()
+        r, g, b = (pixel(w // 2 - 50, h // 2 + 216) >> s & 255 for s in (16, 8, 0))
+        shown = abs(r - 61) < 12 and abs(g - 99) < 12 and abs(b - 221) < 12
+        time.sleep(0.5)
+    print('screenshot:', vm.save_screenshot('installed-boot-menu'))
+    check('Limine\'s menu shows AximOS\'s logo', shown, (w, h))
     vm.log_in(NAME, PASSWORD)
     check('it boots, and its account logs in', True)
     check('with its name', vm.run('cat /etc/hostname') == HOST, vm.run('cat /etc/hostname'))
@@ -98,7 +112,12 @@ try:
     vm.save_screenshot('installed-login')
     vm.keys(f'{NAME}\t{PASSWORD}\n')
     check('and logs in', vm.wait_wm(f'login: logged in {NAME}', 30), vm.wm_log())
-    check('to the desktop', vm.wait_wm('wm: running at', 60) and vm.wm_log().count('wm: running at') >= 2, vm.wm_log())
+    # The log-in screen's wm said it's running already, so it's the user's, the second, that's waited for.
+    end = time.time() + 60
+    while vm.wm_log().count('wm: running at') < 2 and time.time() < end:
+        time.sleep(2)
+    time.sleep(2)
+    check('to the desktop', vm.wm_log().count('wm: running at') >= 2, vm.wm_log())
     vm.save_screenshot('installed-desktop')
     # The recovery entry next time, as if it were chosen from the menu.
     vm.run("sed -i 's/^timeout: 5$/timeout: 1\\ndefault_entry: 2/' /boot/EFI/BOOT/limine.conf && sync")

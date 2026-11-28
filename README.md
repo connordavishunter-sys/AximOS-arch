@@ -64,7 +64,8 @@ Still to come: screens beyond the first.
   screen's across.
 - **Icons** are 16x16, with a 32x32 one for 2x beside each, `name@2x.png`, which
   `tools/icons.py` draws. AximOS's logo, an A of glass on the accent colour, is
-  `logo` there, and `docs/logo.svg` at any size.
+  `logo` there, and `docs/logo.svg` at any size. It's on the Apps button, the log-in
+  and lock screens, Settings' About page, the installer's first page, and Limine's menu.
 - **libgui** (`user/libgui`) is a Wayland client: each window is an xdg-shell toplevel,
   drawn from shared memory, with the clipboard and dragging files on Wayland's data
   device. wm's own drags, from the desktop, are Wayland drags too, once over an app,
