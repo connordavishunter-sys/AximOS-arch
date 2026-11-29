@@ -68,6 +68,9 @@ MKV), quality, resolution, frame rate, whether to record the microphone and the
 computer's sound, and whether to count down first, then wm records, with ffmpeg, with
 a red dot and the time in the top right, which the video leaves out. Ctrl+Print Screen
 again saves it in ~/Videos.
+Apps installed from Arch's packages are in the start menu beside AximOS's own, in its
+folders by the category their .desktop files give, with their icons, and its search
+finds them: Firefox, which the ISO has, is in Internet.
 
 Still to come: screens beyond the first.
 

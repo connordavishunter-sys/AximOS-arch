@@ -354,6 +354,9 @@ Files does this for udisks2, as drives come and go, and the terminal for its she
 - **Opening files:** `gui_app_for(path)` says which app the settings open a file with,
   and `gui_app_path` where an app is. `gui_recent_add` adds a file to what was opened
   lately, which Files shows in its Recent place.
+- **Installed apps:** `gui_desktop_apps` lists the apps installed from Arch's
+  packages, as their .desktop files describe them, `gui_desktop_start` starts one, with
+  a file or without, and `gui_desktop_icon` finds its icon in the icon theme.
 - **The trash:** `gui_trash(path)` moves something to it, as Delete in Files does.
 - **Settings:** `gui_settings_load`, `gui_settings_save`, then `gui_settings_changed`,
   which tells wm and every app to load them again.

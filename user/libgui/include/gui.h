@@ -294,6 +294,26 @@ bool gui_app_path(const char *name, char path[GUI_PATH_MAX]);
 // Every app's name, sorted, up to max, returning how many there are.
 int gui_app_names(char (*names)[32], int max);
 
+// Apps installed from Arch's packages, such as Firefox, as their .desktop files in
+// ~/.local/share/applications and /usr/share/applications describe them.
+struct gui_desktop_app {
+    char id[GUI_TITLE_MAX];   // its .desktop file's name, such as firefox.desktop
+    char name[GUI_TITLE_MAX]; // as the start menu shows it, such as Firefox
+    char icon[GUI_TITLE_MAX]; // its icon, by its name in the icon theme or its path
+    char folder[32];          // the start menu's folder it goes in, by its category
+    char path[GUI_PATH_MAX];  // the .desktop file
+};
+
+// Those the start menu shows, sorted by name, up to max, returning how many there are.
+int gui_desktop_apps(struct gui_desktop_app *apps, int max);
+
+// Starts the app a .desktop file describes, with a file to open, or NULL.
+bool gui_desktop_start(const char *path, const char *file);
+
+// A PNG of an app's icon, size pixels across or the nearest there is, from the
+// hicolor icon theme or /usr/share/pixmaps, returning false if there's none.
+bool gui_desktop_icon(const char *icon, int size, char path[GUI_PATH_MAX]);
+
 // Whether a file is a program: an ELF file, which opening runs.
 bool gui_is_program(const char *path);
 

@@ -30,9 +30,11 @@ greetd
 # dnsmasq, which gives them addresses, as NetworkManager does sharing a connection
 hostapd
 dnsmasq
-# Apps from Arch that run in wm's windows, Wayland's and X's
+# Apps from Arch that run in wm's windows, Wayland's and X's, and Firefox, the
+# browser, which the start menu has in Internet, from its .desktop file
 foot
 xterm
+firefox
 xorg-xwayland
 ttf-dejavu
 # Installing: the disk and boot tools aximos-install uses, and the development tools,

@@ -47,8 +47,10 @@ In `wm.c`, by what you might be changing:
   that share their textures (`server_window_copy`).
 - **The taskbar and tray**: `draw_taskbar`, and the panels the tray opens,
   `open_panel`, quick settings, the network, Bluetooth, the calendar and notifications.
-- **Menus**: `fill_start_menu` for the start menu; the desktop's and windows' menus
-  are filled where they're opened.
+- **Menus**: `fill_start_menu` for the start menu, with `add_apps` putting apps
+  installed from Arch's packages in its folders from their .desktop files, which
+  libgui's `desktop.c` reads; the desktop's and windows' menus are filled where
+  they're opened.
 - **Notifications**: `add_notice`, with `notice_action` for a button.
 - **Recording the screen**: `record_key`, `begin_recording` and `check_recording` in
   `wm.c`, `capture` in `server.c`, and ffmpeg in `record.c`.

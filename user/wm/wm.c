@@ -63,7 +63,7 @@
 
 #define APPS_DIR GUI_APPS
 #define ICONS GUI_SHARE "/icons"
-#define MAX_ICONS 32
+#define MAX_ICONS 96
 #define ICON_SIZE 16
 
 #define MENU_WIDTH 200
@@ -273,7 +273,7 @@ static int command_count;
 
 // Menus: the start menu, and those from right-clicking the desktop, an icon on
 // it, or the taskbar, with one item's submenu open at a time beside it.
-enum action { ACT_NONE, ACT_LINE, ACT_APP, ACT_FOLDER, ACT_RUN, ACT_LOCK, ACT_LOG_OUT, ACT_SUSPEND, ACT_REBOOT, ACT_SHUT_DOWN,
+enum action { ACT_NONE, ACT_LINE, ACT_APP, ACT_INSTALLED, ACT_FOLDER, ACT_RUN, ACT_LOCK, ACT_LOG_OUT, ACT_SUSPEND, ACT_REBOOT, ACT_SHUT_DOWN,
               ACT_OPEN, ACT_OPEN_WITH, ACT_OPEN_IN, ACT_RUN_FILE, ACT_CUT, ACT_COPY, ACT_COPY_PATH, ACT_RENAME,
               ACT_DELETE, ACT_PROPERTIES, ACT_REFRESH, ACT_SHOW_ICONS, ACT_POSITION, ACT_TOP, ACT_BOTTOM, ACT_AUTOHIDE,
               ACT_NEW_FOLDER, ACT_NEW_FILE, ACT_SETTINGS, ACT_WIN_SHOW, ACT_WIN_MINIMIZE, ACT_WIN_MAXIMIZE, ACT_WIN_FULLSCREEN, ACT_WIN_CLOSE };
@@ -621,8 +621,28 @@ static void draw_shadow(struct gui_canvas *c, const struct window *w, int ox, in
     }
 }
 
-// An app's icon, loaded the first time it's wanted, or the plain program icon: at
-// 2x, the one drawn for it, or else the 1x one, drawn twice the size.
+// An installed app's icon, from the icon theme, made the size of AximOS's own.
+static void load_theme_icon(const char *name, struct gui_image *image) {
+    char path[GUI_PATH_MAX];
+    struct gui_image loaded = {0};
+    int at = scale > 1 ? scale : 1, size = ICON_SIZE * at;
+
+    if (!gui_desktop_icon(name, size, path) || !gui_image_load(path, &loaded))
+        return;
+    if (loaded.width == size && loaded.height == size) {
+        *image = loaded;
+    } else {
+        gui_image_scale(&loaded, size, size, image);
+        gui_image_free(&loaded);
+    }
+    if (image->pixels)
+        image->scale = at;
+}
+
+// An app's icon, loaded the first time it's wanted: AximOS's own, at 2x the one drawn
+// for it or else the 1x one drawn twice the size, or for an app installed from Arch's
+// packages, such as Firefox, the icon theme's of its name, or else the plain program
+// icon.
 static const struct gui_image *app_icon(const char *name) {
     char path[sizeof(ICONS) + 16 + GUI_TITLE_MAX];
     struct gui_image *image;
@@ -645,6 +665,8 @@ static const struct gui_image *app_icon(const char *name) {
         if (gui_image_load(path, image))
             image->scale = at;
     }
+    if (name[0] && !image->pixels)
+        load_theme_icon(name, image);
     return app_icon(name);
 }
 
@@ -5827,44 +5849,80 @@ static void add_check(struct popup *p, int action, const char *label, bool on) {
     item->checked = on;
 }
 
+// Apps installed from Arch's packages, as their .desktop files say, read afresh
+// each time the start menu opens.
+#define MAX_INSTALLED 128
+static struct gui_desktop_app installed[MAX_INSTALLED];
+static int installed_count;
+
 struct named {
     char name[GUI_TITLE_MAX];
+    char arg[GUI_PATH_MAX]; // the app's program, the folder, or an installed app's .desktop file
     bool folder;
+    const struct gui_desktop_app *app; // if it's an installed app
 };
 
 static int compare_named(const void *a, const void *b) {
     const struct named *x = a, *y = b;
 
-    return x->folder != y->folder ? y->folder - x->folder : strcmp(x->name, y->name);
+    return x->folder != y->folder ? y->folder - x->folder : strcasecmp(x->name, y->name);
 }
 
-// The apps in a folder, and with folders, the folders in it first, as they are.
+static void add_named(struct popup *p, struct named *found, int count) {
+    qsort(found, count, sizeof(*found), compare_named);
+    for (int i = 0; i < count; i++) {
+        const struct named *n = &found[i];
+
+        add_item(p, n->app ? ACT_INSTALLED : n->folder ? ACT_FOLDER : ACT_APP, n->name, n->arg,
+                 n->folder ? gui_icon("folder") : app_icon(n->app ? n->app->icon : n->name));
+    }
+}
+
+static bool has_named(const struct named *found, int count, const char *name) {
+    for (int i = 0; i < count; i++) {
+        if (!strcmp(found[i].name, name))
+            return true;
+    }
+    return false;
+}
+
+// The apps in a folder, and with folders, the folders in it first, as they are, with
+// the installed apps whose category puts them there. Those in a folder there's none
+// of yet, such as Internet for Firefox, make it.
 static void add_apps(struct popup *p, const char *folder, bool folders) {
-    struct named found[MAX_ITEMS];
+    static struct named found[MAX_ITEMS];
+    const char *here = strrchr(folder, '/') ? strrchr(folder, '/') + 1 : folder;
+    bool top = !strcmp(folder, APPS_DIR);
     int count = 0;
     DIR *dir = opendir(folder);
     struct dirent *d;
 
     while (dir && count < MAX_ITEMS && (d = readdir(dir))) {
-        char path[GUI_PATH_MAX];
         struct stat st;
 
-        snprintf(path, sizeof(path), "%s/%s", folder, d->d_name);
-        if (d->d_name[0] == '.' || stat(path, &st) < 0 || (S_ISDIR(st.st_mode) && !folders))
+        snprintf(found[count].arg, GUI_PATH_MAX, "%s/%s", folder, d->d_name);
+        if (d->d_name[0] == '.' || stat(found[count].arg, &st) < 0 || (S_ISDIR(st.st_mode) && !folders))
             continue;
         found[count].folder = S_ISDIR(st.st_mode);
+        found[count].app = NULL;
         snprintf(found[count++].name, GUI_TITLE_MAX, "%s", d->d_name);
     }
     if (dir)
         closedir(dir);
-    qsort(found, count, sizeof(*found), compare_named);
-    for (int i = 0; i < count; i++) {
-        char path[GUI_PATH_MAX];
+    for (int i = 0; i < installed_count && count < MAX_ITEMS; i++) {
+        const struct gui_desktop_app *app = &installed[i];
 
-        snprintf(path, sizeof(path), "%s/%s", folder, found[i].name);
-        add_item(p, found[i].folder ? ACT_FOLDER : ACT_APP, found[i].name, path,
-                 found[i].folder ? gui_icon("folder") : app_icon(found[i].name));
+        if (top && folders && !has_named(found, count, app->folder)) {
+            found[count] = (struct named){.folder = true};
+            snprintf(found[count].name, GUI_TITLE_MAX, "%s", app->folder);
+            snprintf(found[count++].arg, GUI_PATH_MAX, "%s/%s", APPS_DIR, app->folder);
+        } else if (!top && !strcmp(app->folder, here)) {
+            found[count] = (struct named){.app = app};
+            snprintf(found[count].name, GUI_TITLE_MAX, "%s", app->name);
+            snprintf(found[count++].arg, GUI_PATH_MAX, "%s", app->path);
+        }
     }
+    add_named(p, found, count);
 }
 
 static int first_choosable(const struct popup *p) {
@@ -5885,6 +5943,12 @@ static void show_popup(int level) {
     add_damage(p->r);
     autohide();
     printf("wm: menu %d at %d %d %d %d\n", level, p->r.x, p->r.y, p->r.width, p->r.height);
+    for (int i = 0; i < p->count; i++) {
+        struct rect r = item_rect(p, i);
+
+        if (choosable(&p->items[i]))
+            printf("wm: menu %d item %s at %d %d %d %d\n", level, p->items[i].label, r.x, r.y, r.width, r.height);
+    }
 }
 
 // Typing with the start menu open searches the apps' names, in every folder.
@@ -5903,20 +5967,30 @@ static bool has_text(const char *name, const char *text) {
 }
 
 static void add_found(struct popup *p) {
+    static struct named found[MAX_ITEMS];
     char names[MAX_ITEMS][32], path[GUI_PATH_MAX], heading[GUI_TITLE_MAX];
-    int count = gui_app_names(names, MAX_ITEMS), found = 0;
+    int count = gui_app_names(names, MAX_ITEMS), matches = 0;
 
     snprintf(heading, sizeof(heading), "Search: %s", search);
     add_item(p, ACT_NONE, heading, NULL, NULL);
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < count && matches < MAX_ITEMS - 1; i++) {
         if (has_text(names[i], search) && gui_app_path(names[i], path)) {
-            add_item(p, ACT_APP, names[i], path, app_icon(names[i]));
-            found++;
+            found[matches] = (struct named){0};
+            snprintf(found[matches].name, GUI_TITLE_MAX, "%s", names[i]);
+            snprintf(found[matches++].arg, GUI_PATH_MAX, "%s", path);
         }
     }
-    if (!found)
+    for (int i = 0; i < installed_count && matches < MAX_ITEMS - 1; i++) {
+        if (has_text(installed[i].name, search)) {
+            found[matches] = (struct named){.app = &installed[i]};
+            snprintf(found[matches].name, GUI_TITLE_MAX, "%s", installed[i].name);
+            snprintf(found[matches++].arg, GUI_PATH_MAX, "%s", installed[i].path);
+        }
+    }
+    add_named(p, found, matches);
+    if (!matches)
         add_item(p, ACT_NONE, "No apps match", NULL, NULL);
-    printf("wm: search %s: %d apps\n", search, found);
+    printf("wm: search %s: %d apps\n", search, matches);
 }
 
 // The apps, by the folders in APPS_DIR, listed afresh each time so new ones show
@@ -5926,6 +6000,7 @@ static void fill_start_menu(void) {
 
     add_damage(p->r);
     p->count = 0;
+    installed_count = gui_desktop_apps(installed, MAX_INSTALLED);
     if (search[0]) {
         add_found(p);
         place_popup(p, GAP, 0, MENU_WIDTH);
@@ -6228,6 +6303,10 @@ static void act(const struct item *item) {
     switch (item->action) {
     case ACT_APP:
         start(item->arg, NULL, NULL);
+        break;
+    case ACT_INSTALLED:
+        printf("wm: starting %s\n", item->label);
+        gui_desktop_start(item->arg, NULL);
         break;
     case ACT_RUN:
         launch(RUN_COMMAND);
