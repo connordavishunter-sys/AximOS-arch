@@ -15,6 +15,7 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <systemd/sd-bus.h>
 #include <time.h>
 #include <unistd.h>
 #include <wayland-server-core.h>
@@ -30,23 +31,32 @@
 #include <wlr/types/wlr_cursor.h>
 #include <wlr/types/wlr_cursor_shape_v1.h>
 #include <wlr/types/wlr_data_device.h>
+#include <wlr/types/wlr_ext_image_capture_source_v1.h>
+#include <wlr/types/wlr_ext_image_copy_capture_v1.h>
+#include <wlr/types/wlr_fractional_scale_v1.h>
 #include <wlr/types/wlr_input_device.h>
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_output.h>
 #include <wlr/types/wlr_output_layout.h>
 #include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_pointer_constraints_v1.h>
 #include <wlr/types/wlr_primary_selection.h>
 #include <wlr/types/wlr_primary_selection_v1.h>
+#include <wlr/types/wlr_relative_pointer_v1.h>
+#include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_seat.h>
 #include <wlr/types/wlr_server_decoration.h>
 #include <wlr/types/wlr_shm.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_switch.h>
+#include <wlr/types/wlr_text_input_v3.h>
 #include <wlr/types/wlr_viewporter.h>
+#include <wlr/types/wlr_xdg_activation_v1.h>
 #include <wlr/types/wlr_xdg_decoration_v1.h>
 #include <wlr/types/wlr_xdg_output_v1.h>
 #include <wlr/types/wlr_xdg_shell.h>
 #include <wlr/util/log.h>
+#include <wlr/util/region.h>
 #include <wlr/xwayland.h>
 #include <xkbcommon/xkbcommon.h>
 
@@ -138,7 +148,16 @@ static struct server {
     int unrecorded_count;
     struct wl_listener new_output, new_input, new_toplevel, new_popup, new_xsurface, xwayland_ready, frame,
         output_destroy, request_cursor, request_shape, request_selection, request_primary, request_drag, start_drag,
-        set_selection, new_decoration, motion, motion_absolute, button, axis, swipe_begin, swipe_update, swipe_end;
+        set_selection, new_decoration, motion, motion_absolute, button, axis, swipe_begin, swipe_update, swipe_end,
+        new_constraint, constraint_gone, pointer_focus, keyboard_focus, new_text_input, activate;
+
+    // A game's hold on the pointer, locking it in place or keeping it in its window,
+    // while the pointer's over it, and its moves as the mouse made them, unaccelerated.
+    struct wlr_pointer_constraints_v1 *constraints;
+    struct wlr_pointer_constraint_v1 *constraint; // the one holding the pointer, or NULL
+    struct wlr_relative_pointer_manager_v1 *relative;
+    // Where apps type, for input methods, which type into the app with the keyboard's focus.
+    struct wlr_text_input_manager_v3 *text_input;
 
     // The scene: the desktop, windows, what's over them, and the cursor, each a tree.
     struct screen *screen;
@@ -2118,11 +2137,28 @@ static void tell_pointer(bool pressed) {
         dismiss_popups(NULL);
 }
 
+// Games hear how far the mouse moved, as well as where the pointer is. While one has
+// locked the pointer, it stays where it is, and while one's confined it, it stays
+// in the part of its window it asked for.
 static void on_motion(struct wl_listener *l, void *data) {
     struct wlr_pointer_motion_event *e = data;
+    struct wlr_pointer_constraint_v1 *c = server.constraint;
+    double dx = e->delta_x, dy = e->delta_y;
 
     (void)l;
-    wlr_cursor_move(server.cursor, &e->pointer->base, e->delta_x, e->delta_y);
+    wlr_relative_pointer_manager_v1_send_relative_motion(server.relative, server.seat, (uint64_t)e->time_msec * 1000,
+                                                         e->delta_x, e->delta_y, e->unaccel_dx, e->unaccel_dy);
+    if (c && c->type == WLR_POINTER_CONSTRAINT_V1_LOCKED) {
+        wlr_seat_pointer_notify_frame(server.seat);
+        return;
+    }
+    if (c && c->type == WLR_POINTER_CONSTRAINT_V1_CONFINED) {
+        double sx = server.seat->pointer_state.sx, sy = server.seat->pointer_state.sy, x, y;
+
+        if (wlr_region_confine(&c->region, sx, sy, sx + dx, sy + dy, &x, &y))
+            dx = x - sx, dy = y - sy;
+    }
+    wlr_cursor_move(server.cursor, &e->pointer->base, dx, dy);
     tell_pointer(false);
 }
 
@@ -2408,6 +2444,111 @@ static void watch(struct wl_signal *signal, struct wl_listener *listener, wl_not
     wl_signal_add(signal, listener);
 }
 
+// The pointer's held by the app it's over, if that app asked to hold it, and let go
+// when it moves to another, or the app lets go of it.
+static void hold_pointer(struct wlr_pointer_constraint_v1 *c) {
+    if (c == server.constraint)
+        return;
+    if (server.constraint) {
+        wl_list_remove(&server.constraint_gone.link);
+        wlr_pointer_constraint_v1_send_deactivated(server.constraint); // which may free it
+    }
+    if ((server.constraint = c)) {
+        wl_signal_add(&c->events.destroy, &server.constraint_gone);
+        wlr_pointer_constraint_v1_send_activated(c);
+    }
+}
+
+static void on_constraint_gone(struct wl_listener *l, void *data) {
+    (void)l, (void)data;
+    wl_list_remove(&server.constraint_gone.link);
+    server.constraint = NULL;
+}
+
+static void on_new_constraint(struct wl_listener *l, void *data) {
+    struct wlr_pointer_constraint_v1 *c = data;
+
+    (void)l;
+    if (c->surface == server.seat->pointer_state.focused_surface)
+        hold_pointer(c);
+}
+
+static void on_pointer_focus(struct wl_listener *l, void *data) {
+    struct wlr_seat_pointer_focus_change_event *e = data;
+
+    (void)l;
+    hold_pointer(e->new_surface ? wlr_pointer_constraints_v1_constraint_for_surface(server.constraints,
+                                                                                    e->new_surface, server.seat)
+                                : NULL);
+}
+
+// An app's places to type are told when its window has the keyboard, and when it
+// hasn't any more.
+static void tell_text_input(struct wlr_text_input_v3 *t, struct wlr_surface *focused) {
+    if (t->focused_surface && t->focused_surface != focused)
+        wlr_text_input_v3_send_leave(t);
+    if (focused && !t->focused_surface && t->seat == server.seat
+        && wl_resource_get_client(t->resource) == wl_resource_get_client(focused->resource))
+        wlr_text_input_v3_send_enter(t, focused);
+}
+
+static void on_keyboard_focus(struct wl_listener *l, void *data) {
+    struct wlr_seat_keyboard_focus_change_event *e = data;
+    struct wlr_text_input_v3 *t;
+
+    (void)l;
+    wl_list_for_each(t, &server.text_input->text_inputs, link) tell_text_input(t, e->new_surface);
+}
+
+static void on_new_text_input(struct wl_listener *l, void *data) {
+    (void)l;
+    tell_text_input(data, server.seat->keyboard_state.focused_surface);
+}
+
+// An app asking for its window to be brought forward, as a browser does when another
+// app opens a link in it. It's only done with a token an app was given for something
+// the user did, such as a click, so apps can't jump in front of what's being typed in.
+static void on_activate(struct wl_listener *l, void *data) {
+    struct wlr_xdg_activation_v1_request_activate_event *e = data;
+    struct surface *s = root_of(e->surface);
+
+    (void)l;
+    if (s && s->window && e->token->seat)
+        wm_window_raise(s->window);
+}
+
+// The services the user's session starts, such as the portals apps share the screen
+// through, are told where apps connect, and which desktop it is, as they start apart
+// from wm. In a window on another desktop, they're that desktop's, so left as they are.
+static void tell_services(void) {
+    static const char *const names[] = {"WAYLAND_DISPLAY", "DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"};
+    sd_bus *bus = NULL;
+    sd_bus_message *m = NULL;
+    sd_bus_error error = SD_BUS_ERROR_NULL;
+    char setting[256];
+    int r;
+
+    if (getenv("WM_NESTED") || sd_bus_open_user(&bus) < 0)
+        return;
+    r = sd_bus_message_new_method_call(bus, &m, "org.freedesktop.systemd1", "/org/freedesktop/systemd1",
+                                       "org.freedesktop.systemd1.Manager", "SetEnvironment");
+    if (r >= 0)
+        r = sd_bus_message_open_container(m, 'a', "s");
+    for (size_t i = 0; r >= 0 && i < sizeof(names) / sizeof(names[0]); i++) {
+        if (getenv(names[i])) {
+            snprintf(setting, sizeof(setting), "%s=%s", names[i], getenv(names[i]));
+            r = sd_bus_message_append(m, "s", setting);
+        }
+    }
+    if (r >= 0)
+        r = sd_bus_message_close_container(m);
+    if (r >= 0 && sd_bus_call(bus, m, 0, &error, NULL) < 0)
+        printf("wm: the session's services can't be told where apps connect: %s\n", error.message);
+    sd_bus_error_free(&error);
+    sd_bus_message_unref(m);
+    sd_bus_flush_close_unref(bus);
+}
+
 static bool open_server(struct screen *screen) {
     static struct wl_listener new_surface_listener;
     const char *socket;
@@ -2446,6 +2587,13 @@ static bool open_server(struct screen *screen) {
     server.layout = wlr_output_layout_create(server.display);
     server.scene_layout = wlr_scene_attach_output_layout(server.scene, server.layout);
     wlr_xdg_output_manager_v1_create(server.display, server.layout);
+    // Apps can copy the screen, to share it in a call or take a picture of it, through
+    // the portals, which speak both wlroots' older protocol and the newer one.
+    wlr_screencopy_manager_v1_create(server.display);
+    wlr_ext_output_image_capture_source_manager_v1_create(server.display, 1);
+    wlr_ext_image_copy_capture_manager_v1_create(server.display, 1);
+    wlr_fractional_scale_manager_v1_create(server.display, 1); // the scene tells apps the screen's scale
+    watch(&wlr_xdg_activation_v1_create(server.display)->events.request_activate, &server.activate, on_activate);
     watch(&server.backend->events.new_output, &server.new_output, on_new_output);
 
     server.xdg_shell = wlr_xdg_shell_create(server.display, 6);
@@ -2475,6 +2623,14 @@ static bool open_server(struct screen *screen) {
     watch(&server.seat->events.set_selection, &server.set_selection, on_set_selection);
     watch(&wlr_cursor_shape_manager_v1_create(server.display, 1)->events.request_set_shape, &server.request_shape,
            on_request_shape);
+    server.constraints = wlr_pointer_constraints_v1_create(server.display);
+    watch(&server.constraints->events.new_constraint, &server.new_constraint, on_new_constraint);
+    server.constraint_gone.notify = on_constraint_gone;
+    watch(&server.seat->pointer_state.events.focus_change, &server.pointer_focus, on_pointer_focus);
+    server.relative = wlr_relative_pointer_manager_v1_create(server.display);
+    server.text_input = wlr_text_input_manager_v3_create(server.display);
+    watch(&server.text_input->events.new_text_input, &server.new_text_input, on_new_text_input);
+    watch(&server.seat->keyboard_state.events.focus_change, &server.keyboard_focus, on_keyboard_focus);
     server.repeat = wl_event_loop_add_timer(server.loop, on_repeat, NULL);
 
     if (!(socket = wl_display_add_socket_auto(server.display))) {
@@ -2493,6 +2649,14 @@ static bool open_server(struct screen *screen) {
         setenv("DISPLAY", server.xwayland->display_name, 1);
         printf("wm: X apps connect to %s\n", server.xwayland->display_name);
     }
+    // Apps are told it's a Wayland desktop, AximOS, which picks its portals, as the
+    // log-in screen starts wm from a console, which they'd otherwise take it for.
+    // Browsers share the screen through the portal only on a Wayland desktop.
+    if (!getenv("WM_NESTED")) {
+        setenv("XDG_CURRENT_DESKTOP", "AximOS", 1);
+        setenv("XDG_SESSION_TYPE", "wayland", 1);
+    }
+    tell_services();
     printf("wm: apps connect to %s\n", socket);
 
     // Starting the backend has found the screens. Wait a little for one, as some

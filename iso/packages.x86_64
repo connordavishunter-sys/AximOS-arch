@@ -7,7 +7,8 @@ amd-ucode
 mkinitcpio
 mkinitcpio-archiso
 sudo
-# Services: systemd's, NetworkManager, PipeWire with WirePlumber, BlueZ, and UPower
+# Services: systemd's, NetworkManager, PipeWire with WirePlumber, BlueZ, UPower, and
+# the portals apps share the screen and open files through
 networkmanager
 bluez
 bluez-utils
@@ -17,6 +18,8 @@ pipewire
 pipewire-pulse
 pipewire-alsa
 wireplumber
+xdg-desktop-portal-wlr
+xdg-desktop-portal-gtk
 upower
 power-profiles-daemon
 polkit

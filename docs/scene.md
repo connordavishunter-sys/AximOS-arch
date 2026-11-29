@@ -78,6 +78,10 @@ frame and covers the screen, over the taskbar. Once it's on top, if it's solid,
 nothing under it is in the scene: the desktop and the other windows are disabled, so the GPU composites
 that window and what's over the windows, such as a notice, and nothing else.
 
+Apps share the screen as the scene draws it: wlroots' screencopy and image copy
+capture copy each frame the scene output commits, so what's shared is what's shown,
+the cursor and the parts left out of recordings included.
+
 ## Stages
 
 1. **Scene, windows on the GPU** (fixes video stutter). Done: the renderer, the scene

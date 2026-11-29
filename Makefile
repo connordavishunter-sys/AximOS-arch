@@ -122,6 +122,7 @@ $(WM): $(wildcard user/wm/*.c user/wm/*.h) $(SERVER_HEADERS) $(SERVER_CODE) $(LI
 install: install-files
 	install -Dm644 system/pam.d/aximos-lock $(DESTDIR)/etc/pam.d/aximos-lock
 	install -Dm644 system/aximos-recovery.sh $(DESTDIR)/etc/profile.d/aximos-recovery.sh
+	install -Dm644 system/xdg-desktop-portal-wlr.conf $(DESTDIR)/etc/xdg/xdg-desktop-portal-wlr/config
 
 # What goes under PREFIX, which make run puts in build/run.
 install-files: all
@@ -139,6 +140,7 @@ install-files: all
 	install -Dm755 system/aximos-update $(DESTDIR)$(PREFIX)/bin/aximos-update
 	install -Dm644 system/org.aximos.update.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.aximos.update.policy
 	install -Dm644 system/aximos.desktop $(DESTDIR)$(PREFIX)/share/wayland-sessions/aximos.desktop
+	install -Dm644 system/aximos-portals.conf $(DESTDIR)$(PREFIX)/share/xdg-desktop-portal/aximos-portals.conf
 	install -Dm644 system/logind.conf $(DESTDIR)$(PREFIX)/lib/systemd/logind.conf.d/aximos.conf
 
 # wm in a window on the desktop you're on, with the terminal open, to try a change in

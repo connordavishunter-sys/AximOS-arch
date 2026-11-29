@@ -68,6 +68,12 @@ MKV), quality, resolution, frame rate, whether to record the microphone and the
 computer's sound, and whether to count down first, then wm records, with ffmpeg, with
 a red dot and the time in the top right, which the video leaves out. Ctrl+Print Screen
 again saves it in ~/Videos.
+Apps can share the screen, as in a call in Meet, Zoom or Discord, through the
+desktop's portals: wlroots' for sharing it, which shares all of it, and GTK's for the
+rest, such as opening files. Games can lock the pointer or keep it in their window,
+and hear how far the mouse moved, browsers are brought forward when another app opens
+a link in them, and apps hear the screen's scale, and have a place for input methods
+to type into.
 Apps installed from Arch's packages are in the start menu beside AximOS's own, in its
 folders by the category their .desktop files give, with their icons, and its search
 finds them: Firefox, which the ISO has, is in Internet.

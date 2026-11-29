@@ -54,6 +54,10 @@ In `wm.c`, by what you might be changing:
 - **Notifications**: `add_notice`, with `notice_action` for a button.
 - **Recording the screen**: `record_key`, `begin_recording` and `check_recording` in
   `wm.c`, `capture` in `server.c`, and ffmpeg in `record.c`.
+- **Wayland's protocols** are set up in `open_server` in `server.c`. Sharing the
+  screen is wlroots' screencopy and image copy capture, which read the scene's
+  frames, served to apps by xdg-desktop-portal-wlr, which `tell_services` tells
+  where apps connect. A game's hold on the pointer is `hold_pointer` and `on_motion`.
 
 The rest of `user/wm/`: `network.c` is NetworkManager's, `bluetooth.c` BlueZ's and
 `polkit.c` polkit's agent, all over D-Bus with sd-bus, on wm's poll loop.
