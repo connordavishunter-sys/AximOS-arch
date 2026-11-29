@@ -19,6 +19,12 @@
 only been on a few computers, so expect rough edges. The live ISO boots straight into
 the desktop, and installs from there, beside another system or in its place.
 
+**Contributors wanted.** AximOS is actively looking for contributors, and every
+contribution is appreciated, big or small, including vibe-coded ones, as long as they
+follow the [AI guidelines](CONTRIBUTING.md#ai-tools). The
+[good first issues](https://github.com/connordavishunter-sys/AximOS-arch/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+are a place to start.
+
 AximOS's desktop on Arch Linux: **wm**, AximOS's window manager, as a Wayland compositor
 on wlroots, with XWayland, so ordinary Linux apps open in its windows beside AximOS's
 own. It keeps everything that made it AximOS's: its frames, taskbar, tray, start menu,
@@ -169,10 +175,16 @@ of simulated radios with.
 
 ## Contributing
 
+AximOS is actively looking for contributors, and contributions of every size are
+appreciated: bug reports, fixes, features, docs, and code written with AI tools, vibe
+coding included, as long as it follows the AI guidelines in CONTRIBUTING.md: say which
+tools helped, and test the change and understand it, as you would code of your own.
+
 CONTRIBUTING.md says how to send a change: fork, try it with `make run`, test it in
 the VM, and open a pull request. docs/hacking.md is a map of the code, for a first
-change, and docs/libgui.md how to write an app. Bugs go in Issues, and questions and ideas in Discussions; security holes go
-privately, as SECURITY.md says. Everyone's expected to follow CODE_OF_CONDUCT.md.
+change, and docs/libgui.md how to write an app. Bugs go in Issues, and questions and
+ideas in Discussions; security holes go privately, as SECURITY.md says. Everyone's
+expected to follow CODE_OF_CONDUCT.md.
 
 ## License
 
